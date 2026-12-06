@@ -1,0 +1,25 @@
+# Secrets - NEVER commit
+.env
+*.key
+
+# Real household data and private proof - NEVER commit
+data/real/
+proof/
+consent/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Streamlit local secrets
+.streamlit/secrets.toml

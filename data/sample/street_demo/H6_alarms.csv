@@ -1,0 +1,13 @@
+timestamp,message,code
+2026-10-12 11:15,Grid overvoltage,F01
+2026-10-12 11:30,Grid reconnected,I05
+2026-10-12 11:35,Grid overvoltage,F01
+2026-10-12 11:50,Grid reconnected,I05
+2026-10-12 11:55,Grid overvoltage,F01
+2026-10-12 12:10,Grid reconnected,I05
+2026-10-12 12:15,Grid overvoltage,F01
+2026-10-12 12:30,Grid reconnected,I05
+2026-10-12 12:35,Grid overvoltage,F01
+2026-10-12 12:50,Grid reconnected,I05
+2026-10-12 13:00,Grid overvoltage,F01
+2026-10-12 13:15,Grid reconnected,I05

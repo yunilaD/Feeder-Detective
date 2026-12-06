@@ -1,0 +1,44 @@
+{
+  "street_name": "Demo Street (synthetic)",
+  "synthetic": true,
+  "date": "2026-10-12",
+  "note": "Synthetic data generated to match the overvoltage patterns PUCSL describes. Not real homes.",
+  "homes": [
+    {
+      "code": "H1",
+      "position": 1,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "code": "H2",
+      "position": 2,
+      "capacity_kw": 4.0,
+      "consent": true
+    },
+    {
+      "code": "H3",
+      "position": 3,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "code": "H4",
+      "position": 4,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "code": "H5",
+      "position": 5,
+      "capacity_kw": 6.0,
+      "consent": true
+    },
+    {
+      "code": "H6",
+      "position": 6,
+      "capacity_kw": 6.0,
+      "consent": true
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+timestamp,message,code
+2026-10-12 10:40,Grid overvoltage,F01
+2026-10-12 13:15,Grid reconnected,I05
+2026-10-12 13:20,Grid overvoltage,F01
+2026-10-12 13:35,Grid reconnected,I05
