@@ -23,3 +23,6 @@ Thumbs.db
 
 # Streamlit local secrets
 .streamlit/secrets.toml
+
+# Crash dumps
+*.stackdump
