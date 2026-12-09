@@ -5,17 +5,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from feeder import config, gemini
-
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 STEPS = ("Street", "Upload", "Timeline", "Investigate", "Reports")
-
-
-@pytest.fixture()
-def offline(monkeypatch):
-    monkeypatch.setattr(config, "MOCK", True)
-    monkeypatch.setattr(gemini, "cache_get", lambda kind, key: None)
-    monkeypatch.setattr(gemini, "cache_put", lambda *a, **k: None)
 
 
 def _text(at: AppTest) -> str:
@@ -180,6 +171,6 @@ def test_changing_the_limit_clears_old_results(demo):
 
 
 def test_reset_returns_to_start(demo):
-    demo.button(key="sb_reset").click().run()
+    demo.button(key="top_reset").click().run()
     _ok(demo)
     assert demo.session_state["street"] is None

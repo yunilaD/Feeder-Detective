@@ -24,3 +24,13 @@ def demo_street(tmp_path_factory):
 @pytest.fixture(scope="session")
 def demo_result(demo_street):
     return analysis.investigate(demo_street["tl"], demo_street["meta"], demo_street["alarms"])
+
+
+@pytest.fixture()
+def offline(monkeypatch):
+    """Offline mode for app tests: no Gemini calls, and the disk cache is neither read nor written."""
+    from feeder import config, gemini
+
+    monkeypatch.setattr(config, "MOCK", True)
+    monkeypatch.setattr(gemini, "cache_get", lambda kind, key: None)
+    monkeypatch.setattr(gemini, "cache_put", lambda *a, **k: None)

@@ -1,4 +1,4 @@
-"""One function per step, plus the sidebar and the start screen.
+"""One function per step. The start screen and settings live in ui/start.py.
 Gemini and the agent are only called inside button handlers; results live in session state."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import streamlit as st
 from feeder import analysis, config
 from feeder.agent import run_investigation
 from feeder.reports import LANGS, distributor_report, findings_table, homeowner_note
-from ui import charts, components as c, state, twin, uploads
+from ui import charts, components as c, start, state, twin, uploads
 
 CAUSE_ORDER = ("street_voltage", "inverter_settings", "insufficient_evidence")
 TIMELINE_VIEWS = ("3D voltage landscape", "2D charts")
@@ -43,58 +43,6 @@ def _rows_frame(rows: list[dict] | None, dtypes: dict[str, str]) -> pd.DataFrame
     if rows:
         return pd.DataFrame(rows)
     return pd.DataFrame({col: pd.Series(dtype=dtype) for col, dtype in dtypes.items()})
-
-
-# ------------------------------------------------------------------ sidebar and start
-@state.safe_callback("load real street")
-def _load_picked_real() -> None:
-    state.load_real(st.session_state.get("w_real_pick"))
-
-
-def sidebar() -> None:
-    with st.sidebar:
-        st.markdown("### Feeder Detective")
-        st.button("Load synthetic demo street", type="primary", width="stretch", icon=":material/science:",
-                  on_click=state.load_demo, key="sb_demo")
-        real = state.real_streets()
-        if real:
-            st.selectbox("Real street folder", real, key="w_real_pick")
-            st.button("Load real street", width="stretch", icon=":material/folder_open:",
-                      on_click=_load_picked_real, key="sb_real")
-        st.button("Start an empty street", width="stretch", icon=":material/add_home:",
-                  on_click=state.new_empty_street, key="sb_empty")
-        st.button("Reset", width="stretch", icon=":material/restart_alt:", on_click=state.reset_all, key="sb_reset")
-        with st.expander("Settings"):
-            st.number_input("Legal upper limit (V)", min_value=230.0, max_value=260.0, step=0.1, format="%.1f",
-                            key="upper", help=config.LIMIT_SOURCE, on_change=state.clear_results)
-        with st.container(key="card-privacy"):
-            c.html("""<div class="fd-section" style="margin-top:0">Privacy and safety</div>
-              <div class="fd-muted">Homes join only with opt-in consent.<br>Homes are shown as codes
-              (H1, H2...), never names or addresses.<br>The app never changes or recommends changing
-              inverter settings. Causes are <b>likely</b>; the distributor confirms on site.</div>""")
-        st.caption(f"Model: {config.GEMINI_MODEL}  \n{config.mode_label()}")
-
-
-def landing() -> None:
-    with st.container(key="card-landing"):
-        st.markdown("### Why do rooftop solar inverters switch off at noon?")
-        st.markdown(
-            "When many homes on one street export solar power, the street's voltage rises, most at the far "
-            "end of the line. Inverters then switch off for safety, or switch off too early because their "
-            "settings are too strict. One home cannot tell which. **Comparing neighbours can.**")
-        cols = st.columns(3)
-        for col, (title, text) in zip(cols, [
-            ("1. Neighbours share", "Screenshots or CSV exports from any inverter app, with consent."),
-            ("2. Gemini reads", "Gemini turns every screenshot into readings on one shared timeline."),
-            ("3. The AI detective compares", "An agent checks every switch-off against the neighbours "
-                                             "and explains the likely cause in English, Sinhala and Tamil."),
-        ]):
-            col.markdown(f"**{title}**  \n{text}")
-        b1, b2, _ = st.columns([2, 2, 3])
-        b1.button("Load synthetic demo street", type="primary", width="stretch", icon=":material/science:",
-                  on_click=state.load_demo, key="land_demo")
-        b2.button("Start an empty street", width="stretch", icon=":material/add_home:",
-                  on_click=state.new_empty_street, key="land_empty")
 
 
 # ------------------------------------------------------------------ step 1: street
@@ -164,6 +112,7 @@ def _homes_editor() -> None:
 
 
 def page_street() -> None:
+    start.top_actions()
     m = state.meta()
     left, right = st.columns([5, 6], gap="large")
     with left:

@@ -157,7 +157,7 @@ def guarded(where: str, render: Callable[[], None]) -> None:
     except Exception as exc:  # noqa: BLE001 - st.rerun/st.stop are BaseException and pass through
         state.remember_error(where, exc)
         st.error("Something went wrong on this step. Your data is safe. Try the step again, or press "
-                 "Reset in the sidebar to start over.", icon=":material/error:")
+                 "Reset at the top of Step 1 to start over.", icon=":material/error:")
 
 
 def show_flash() -> None:
