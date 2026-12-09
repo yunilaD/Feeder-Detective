@@ -14,6 +14,7 @@ import asyncio
 import json
 import os
 import re
+from typing import Callable
 
 import pandas as pd
 
@@ -105,7 +106,31 @@ TOOLS = [get_voltage_limits, get_street_overview, get_trip_list,
          get_neighbour_snapshot, classify_trip, estimate_energy_loss]
 
 
-async def _run_adk(user_msg: str) -> str:
+ToolCallback = Callable[[str, dict], None]
+
+
+def _report_calls(event, on_tool_call: ToolCallback | None) -> None:
+    """Forward the function calls in one ADK event to the UI as (tool name, args)."""
+    if on_tool_call is None:
+        return
+    for call in event.get_function_calls() or []:
+        on_tool_call(call.name, dict(call.args or {}))
+
+
+def _safe(on_tool_call: ToolCallback | None) -> ToolCallback | None:
+    """Wrap the UI callback so a display problem can never stop the investigation."""
+    if on_tool_call is None:
+        return None
+
+    def call(name: str, args: dict) -> None:
+        try:
+            on_tool_call(name, args)
+        except Exception:  # noqa: BLE001 - display only
+            pass
+    return call
+
+
+async def _run_adk(user_msg: str, on_tool_call: ToolCallback | None = None) -> str:
     from google.adk.agents import Agent
     from google.adk.runners import InMemoryRunner
     from google.genai import types
@@ -121,6 +146,7 @@ async def _run_adk(user_msg: str) -> str:
     async for event in runner.run_async(
             user_id="team", session_id=session.id,
             new_message=types.Content(role="user", parts=[types.Part(text=user_msg)])):
+        _report_calls(event, on_tool_call)
         if event.is_final_response() and event.content and event.content.parts:
             final = "".join(p.text or "" for p in event.content.parts)
     return final
@@ -164,7 +190,9 @@ def cross_check(result: dict, rules: dict) -> list[dict]:
 
 
 def run_investigation(tl: pd.DataFrame, meta: dict, alarms: pd.DataFrame | None = None,
-                      upper: float | None = None) -> dict:
+                      upper: float | None = None, on_tool_call: ToolCallback | None = None) -> dict:
+    """Run the ADK agent (or its cache, or the rule-based fallback) on one street.
+    `on_tool_call(name, args)` is called for each live agent tool call, as it happens."""
     upper = upper or config.UPPER_LIMIT_V
     rules = analysis.investigate(tl, meta, alarms, upper)
     trips = analysis.trip_list(tl, alarms)
@@ -183,7 +211,7 @@ def run_investigation(tl: pd.DataFrame, meta: dict, alarms: pd.DataFrame | None 
         try:
             text = asyncio.run(_run_adk(
                 f"Investigate the street '{meta.get('street_name')}' on {meta.get('date')}. "
-                "Return the JSON findings for every home."))
+                "Return the JSON findings for every home.", _safe(on_tool_call)))
             result = {**_finalise(_parse(text), rules), "source": "gemini", "trace": _CTX["trace"]}
             gemini.cache_put("agent", key, result, {"street": meta.get("street_name")})
         except Exception as e:  # noqa: BLE001 - demo must never crash

@@ -42,6 +42,11 @@ def _num(x):
     return None if x is None or pd.isna(x) else round(float(x), 2)
 
 
+def by_position(homes: list[dict]) -> list[dict]:
+    """Homes ordered from the transformer; homes without a position yet go last."""
+    return sorted(homes, key=lambda h: (h.get("position") is None, h.get("position") or 0))
+
+
 # ---------------------------------------------------------------- tool 1
 def voltage_limits(upper: float | None = None) -> dict:
     return {
@@ -56,7 +61,7 @@ def voltage_limits(upper: float | None = None) -> dict:
 def street_overview(tl: pd.DataFrame, meta: dict, upper: float | None = None) -> dict:
     upper = upper or config.UPPER_LIMIT_V
     homes = []
-    for h in sorted(meta.get("homes", []), key=lambda h: h.get("position", 0)):
+    for h in by_position(meta.get("homes", [])):
         g = tl[tl["home"] == h["code"]]
         trips = _trip_runs(g)
         homes.append({
@@ -94,6 +99,39 @@ def _trip_runs(g: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     if start is not None:
         runs.append((start, last + timedelta(minutes=config.INTERVAL_MIN)))
     return runs
+
+
+def switch_off_windows(tl: pd.DataFrame) -> list[dict]:
+    """Time windows when at least one home was switched off, overlapping runs merged.
+    Returns [{"start", "end", "homes"}] sorted by start, for shading charts."""
+    runs = sorted((start, end, home) for home, g in tl.groupby("home") for start, end in _trip_runs(g))
+    windows: list[dict] = []
+    for start, end, home in runs:
+        if windows and start <= windows[-1]["end"]:
+            last = windows[-1]
+            windows[-1] = {"start": last["start"], "end": max(last["end"], end),
+                           "homes": sorted({*last["homes"], home})}
+        else:
+            windows.append({"start": start, "end": end, "homes": [home]})
+    return windows
+
+
+def timeline_metrics(tl: pd.DataFrame, upper: float | None = None) -> dict:
+    """Headline numbers for the timeline page: homes with data, switch-offs, total minutes
+    above the upper limit (summed over homes) and the highest voltage seen."""
+    upper = upper or config.UPPER_LIMIT_V
+    volts = tl["voltage_v"].dropna() if "voltage_v" in tl else pd.Series(dtype=float)
+    if tl.empty or volts.empty:
+        return {"homes": int(tl["home"].nunique()) if not tl.empty else 0, "switch_offs": 0,
+                "minutes_above_limit": 0, "peak_voltage_v": None, "peak_home": None}
+    peak_idx = volts.idxmax()
+    return {
+        "homes": int(tl["home"].nunique()),
+        "switch_offs": sum(len(_trip_runs(g)) for _, g in tl.groupby("home")),
+        "minutes_above_limit": int((volts > upper).sum() * config.INTERVAL_MIN),
+        "peak_voltage_v": _num(volts.max()),
+        "peak_home": tl.loc[peak_idx, "home"],
+    }
 
 
 def trip_list(tl: pd.DataFrame, alarms: pd.DataFrame | None = None) -> list[dict]:
@@ -247,7 +285,7 @@ def investigate(tl: pd.DataFrame, meta: dict, alarms: pd.DataFrame | None = None
         classified.append({**t, **c})
 
     findings = []
-    for h in sorted(meta.get("homes", []), key=lambda h: h.get("position", 0)):
+    for h in by_position(meta.get("homes", [])):
         code = h["code"]
         mine = [c for c in classified if c["home"] == code]
         causes = {c["cause"] for c in mine}
