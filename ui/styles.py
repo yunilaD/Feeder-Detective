@@ -78,6 +78,7 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .fd-muted {{ color: {MUTED}; font-size: 0.9rem; }}
 .fd-small {{ color: {GREY}; font-size: 0.82rem; }}
 .fd-card-title {{ font-size: 1.2rem; font-weight: 700; margin: 0 0 8px 0; }}
+.fd-summary {{ font-size: 1.25rem; font-weight: 600; line-height: 1.45; }}
 .fd-section {{ font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   color: {MUTED}; margin: 12px 0 4px 0; }}
 
@@ -144,10 +145,11 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
   .fd-pill {{ font-size: 0.8rem; padding: 3px 10px; }}
 
   /* Cards: less padding; the 3D street gets almost the whole width */
-  [class*="st-key-card"] {{ padding: 12px; border-radius: 10px; }}
+  [class*="st-key-card"] {{ padding: 12px 12px 18px 12px; border-radius: 10px; }}
   [class*="st-key-card-report"] {{ padding: 12px; }}
   [class*="st-key-card-twin"] {{ padding: 4px; }}
   .fd-card-title {{ font-size: 1.1rem; }}
+  .fd-summary {{ font-size: 1.05rem; }}
 
   /* Metric cards in a 2 x 2 grid */
   .fd-metrics {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }}

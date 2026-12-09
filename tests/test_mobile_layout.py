@@ -318,3 +318,23 @@ def test_desktop_timeline_charts_keep_their_size(desktop):
     (voltage, _), (power, _) = _figures(desktop)
     assert voltage["layout"]["height"] == 440 and power["layout"]["height"] == 480
     assert voltage["layout"]["legend"]["y"] > 1
+
+
+# ------------------------------------------------------------------ step 4: investigate
+def test_investigation_shows_twin_then_findings_then_tool_calls(phone):
+    _goto(phone, "Investigate")
+    phone.button(key="ai-run").click().run()
+    _ok(phone)
+    items = _flat(phone.main)
+
+    def first(pred) -> int:
+        return next(i for i, e in enumerate(items) if pred(e))
+
+    twin_at = first(lambda e: getattr(e, "type", "") == "iframe")
+    card_at = first(lambda e: getattr(e, "type", "") == "markdown" and "fd-card-title" in str(e.value))
+    calls_at = first(lambda e: getattr(e, "type", "") == "expander"
+                     and str(getattr(e, "label", "")).startswith("How the agent investigated"))
+    metrics_at = first(lambda e: getattr(e, "type", "") == "markdown" and "fd-metrics" in str(e.value))
+    log_at = first(lambda e: getattr(e, "type", "") == "status"
+                   and str(getattr(e, "label", "")).startswith("Investigation complete"))
+    assert twin_at < card_at < metrics_at < log_at < calls_at

@@ -485,13 +485,41 @@ def _details(res: dict) -> None:
         st.dataframe(trips, width="stretch", hide_index=True)
 
 
+def _finding_cards(res: dict) -> None:
+    """One card per likely cause (two per row on wide screens, full width on phones)."""
+    groups = {cause: [f for f in res["findings"] if f["cause"] == cause] for cause in CAUSE_ORDER}
+    shown = [cause for cause in CAUSE_ORDER if groups[cause]]
+    for i in range(0, len(shown), 2):
+        cols = st.columns(2, gap="medium")
+        for col, cause in zip(cols, shown[i:i + 2]):
+            with col:
+                c.finding_card(cause, groups[cause])
+    running = [f["home"] for f in res["findings"] if f["cause"] == "no_trips"]
+    if running:
+        with st.container(key="card-cause-no_trips"):
+            c.html(f'<div class="fd-card-title">Running normally</div>{c.chips(running)}'
+                   '<div class="fd-muted">No switch-offs found for these homes.</div>')
+
+
+def _result_metrics(res: dict) -> None:
+    t = res["totals"]
+    c.metric_cards([
+        ("Likely street voltage problem", str(t["street_voltage"]), "homes", "red"),
+        ("Inverters likely set too strictly", str(t["inverter_settings"]), "homes", "amber"),
+        ("Switch-offs investigated", str(len(res["trips"])), "across the street", "grey"),
+        ("Energy not produced", f"{t['kwh_lost']:.1f} kWh", "estimated", "amber"),
+    ])
+
+
 def page_investigate() -> None:
+    """Run button, then the answer: summary, 3D street with findings, finding cards, numbers,
+    and how the agent got there (run log and tool calls) at the end."""
     tl = state.timeline()
     if tl.empty:
         st.info("No readings yet. Add data in Step 2.")
         return
     res = st.session_state.result
-    left, right = st.columns([3, 1], vertical_alignment="center")
+    left, right = st.columns([3, 1], vertical_alignment="center")  # stacked on phones: full-width button
     left.markdown("#### Ask the AI detective")
     left.caption("A Google ADK agent with six analysis tools compares neighbours at every switch-off and "
                  "decides the likely cause. Every finding separates observed facts from estimates.")
@@ -505,36 +533,19 @@ def page_investigate() -> None:
         with st.container(key="card-diagram"):
             c.street_diagram(None)
         return
-    _run_log(res)
+    with st.container(key="card-summary"):
+        tag = c.badge("ai") if res.get("source") in ("gemini", "cache") else ""
+        c.html(f'{tag}<span class="fd-summary">{escape(res["summary"])}</span>')
     st.caption(c.engine_label(res))
     if res.get("note"):
         st.info(res["note"])
-    with st.container(key="card-summary"):
-        tag = c.badge("ai") if res.get("source") in ("gemini", "cache") else ""
-        c.html(f'{tag}<span style="font-size:1.25rem;font-weight:600">{escape(res["summary"])}</span>')
-    t = res["totals"]
-    c.metric_cards([
-        ("Likely street voltage problem", str(t["street_voltage"]), "homes", "red"),
-        ("Inverters likely set too strictly", str(t["inverter_settings"]), "homes", "amber"),
-        ("Switch-offs investigated", str(len(res["trips"])), "across the street", "grey"),
-        ("Energy not produced", f"{t['kwh_lost']:.1f} kWh", "estimated", "amber"),
-    ])
     with st.container(key="card-twin"):
         twin.street_twin(res["findings"], height=TWIN_HEIGHT)
     st.caption("Amber ring: inverter settings likely too strict. Red ring and OFF badge: the inverter is "
-               "switched off at that moment. Press Play to replay the day.")
-    groups = {cause: [f for f in res["findings"] if f["cause"] == cause] for cause in CAUSE_ORDER}
-    shown = [cause for cause in CAUSE_ORDER if groups[cause]]
-    for i in range(0, len(shown), 2):
-        cols = st.columns(2, gap="medium")
-        for col, cause in zip(cols, shown[i:i + 2]):
-            with col:
-                c.finding_card(cause, groups[cause])
-    running = [f["home"] for f in res["findings"] if f["cause"] == "no_trips"]
-    if running:
-        with st.container(key="card-cause-no_trips"):
-            c.html(f'<div class="fd-card-title">Running normally</div>{c.chips(running)}'
-                   '<div class="fd-muted">No switch-offs found for these homes.</div>')
+               "switched off at that moment. Press Play to replay the day; tap or hover a house for details.")
+    _finding_cards(res)
+    _result_metrics(res)
+    _run_log(res)
     _details(res)
 
 
