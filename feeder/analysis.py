@@ -315,9 +315,9 @@ def investigate(tl: pd.DataFrame, meta: dict, alarms: pd.DataFrame | None = None
     n_street = sum(f["cause"] == "street_voltage" for f in findings)
     n_settings = sum(f["cause"] == "inverter_settings" for f in findings)
     total_kwh = round(sum(f["kwh_lost"] for f in findings), 2)
-    summary = (f"{n_street} home(s) likely affected by high street voltage, "
-               f"{n_settings} inverter(s) likely set too strictly. "
-               f"About {total_kwh} kWh of solar energy estimated lost while switched off.")
+    summary = (f"{n_street} {'home' if n_street == 1 else 'homes'} likely affected by high street voltage, "
+               f"{n_settings} {'inverter' if n_settings == 1 else 'inverters'} likely set too strictly. "
+               f"About {total_kwh:.1f} kWh of solar energy estimated lost while switched off.")
     return {
         "engine": "rule-based",
         "summary": summary,
