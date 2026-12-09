@@ -50,7 +50,7 @@ def street_diagram(homes: list[dict], status: dict[str, tuple[str, str]] | None 
         if h.get("position") is None:
             last += 1
         xs[h["code"]] = h.get("position") if h.get("position") is not None else last
-    right = max(list(xs.values()) + [1]) + 1.5
+    right = max(list(xs.values()) + [1]) + 2.0
 
     fig = go.Figure()
     shapes = [

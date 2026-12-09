@@ -5,6 +5,9 @@ backgroundColor = "#F7F6F2"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#1F1F1F"
 font = "sans serif"
+# Slightly larger text so it stays readable in a 1920x1080 screen recording.
+baseFontSize = 17
+baseRadius = "12px"
 
 [server]
 # Matches the 10 MB limit the app checks per file.
