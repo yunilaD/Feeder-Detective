@@ -338,3 +338,32 @@ def test_investigation_shows_twin_then_findings_then_tool_calls(phone):
     log_at = first(lambda e: getattr(e, "type", "") == "status"
                    and str(getattr(e, "label", "")).startswith("Investigation complete"))
     assert twin_at < card_at < metrics_at < log_at < calls_at
+
+
+# ------------------------------------------------------------------ step 5: reports
+def _reports_with_notes(at: AppTest) -> AppTest:
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    _goto(at, "Reports")
+    at.button(key="ai-notes-one").click().run()
+    _ok(at)
+    return at
+
+
+def test_reports_pick_the_language_in_a_segmented_control(phone):
+    at = _reports_with_notes(phone)
+    assert not at.tabs, "one language at a time, no tabs"
+    lang = at.segmented_control(key="w_note_lang")
+    assert lang.value == "en" and lang.options == ["English", "Sinhala", "Tamil"]
+    rev = at.session_state["street_rev"]
+    assert at.segmented_control(key=f"w_report_home_{rev}").value == "H3", "the flagged home first"
+    lang.set_value("si").run()
+    _ok(at)
+    notes = [m.value for m in at.markdown if "fd-note" in str(m.value)]
+    assert len(notes) == 1
+    assert any("native speakers" in str(cap.value) for cap in at.caption)
+
+
+def test_reports_keep_all_three_downloads(phone):
+    at = _reports_with_notes(phone)
+    assert len(at.get("download_button")) == 3

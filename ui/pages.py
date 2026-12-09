@@ -567,7 +567,7 @@ def _write_notes(codes: list[str], res: dict) -> None:
     st.rerun()
 
 
-def _note_tab(home: str, lang: str) -> None:
+def _note_view(home: str, lang: str) -> None:
     note = st.session_state.notes.get((home, lang))
     if not note:
         st.info("Press **Write notes** to create this note.")
@@ -590,18 +590,18 @@ def page_reports() -> None:
     codes = [f["home"] for f in findings]
     flagged = [f["home"] for f in findings if f["cause"] in ("inverter_settings", "street_voltage")]
     st.markdown("#### Notes for homeowners")
-    a, b, d = st.columns([3, 1, 1], vertical_alignment="bottom")
-    home = a.segmented_control("Home", codes, default=(flagged or codes)[0], key=f"w_report_home_{state.rev()}")
-    home = home or (flagged or codes)[0]
-    one = b.button(f"Write notes for {home}", key="ai-notes-one", type="primary", width="stretch",
-                   icon=":material/translate:")
-    every = d.button("Write notes for all", key="ai-notes-all", width="stretch")
+    pick_home, pick_lang = st.columns([3, 2], vertical_alignment="bottom")
+    with pick_home:
+        home = c.choice("Home", codes, key=f"w_report_home_{state.rev()}", default=(flagged or codes)[0])
+    with pick_lang:
+        lang = c.choice("Language", list(LANGS), key="w_note_lang", format_func=LANGS.get)
+    one_col, all_col = st.columns(2)
+    one = one_col.button(f"Write notes for {home}", key="ai-notes-one", type="primary", width="stretch",
+                         icon=":material/translate:")
+    every = all_col.button("Write notes for all", key="ai-notes-all", width="stretch")
     if one or every:
         _write_notes([home] if one else codes, res)
-    tabs = st.tabs([LANGS[lang] for lang in LANGS])
-    for tab, lang in zip(tabs, LANGS):
-        with tab:
-            _note_tab(home, lang)
+    _note_view(home, lang)
 
     st.markdown("#### Evidence report for the distributor")
     report = distributor_report(res, state.meta())
