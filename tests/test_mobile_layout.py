@@ -367,3 +367,34 @@ def test_reports_pick_the_language_in_a_segmented_control(phone):
 def test_reports_keep_all_three_downloads(phone):
     at = _reports_with_notes(phone)
     assert len(at.get("download_button")) == 3
+
+
+# ------------------------------------------------------------------ performance
+@pytest.mark.parametrize("view", [None, "phone"])
+def test_each_step_renders_at_most_one_3d_frame(offline, view):
+    at = _loaded(view)
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    for step in STEPS:
+        _goto(at, step)
+        _ok(at)
+        assert len(at.get("iframe")) <= 1, step
+
+
+def test_reruns_never_call_gemini_or_the_agent(phone, monkeypatch):
+    import ui.pages
+    from feeder import gemini
+
+    at = _reports_with_notes(phone)  # results and notes are in session state now
+
+    def not_on_a_rerun(*args, **kwargs):
+        raise AssertionError("Gemini or the agent ran without a button press")
+
+    monkeypatch.setattr(gemini, "generate", not_on_a_rerun)
+    monkeypatch.setattr(ui.pages, "run_investigation", not_on_a_rerun)
+    for step in STEPS:
+        _goto(at, step)
+        _ok(at)
+        at.run()  # a plain rerun, as a tap on any control causes
+        _ok(at)
+    assert at.session_state["result"] is not None and at.session_state["notes"]
