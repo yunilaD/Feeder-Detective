@@ -120,3 +120,81 @@ def test_next_waits_for_data_on_the_upload_step(offline):
     _goto(at, "Upload")
     _ok(at)
     assert at.button(key="next_Upload").disabled
+
+
+# ------------------------------------------------------------------ phone detection
+@pytest.mark.parametrize("agent, expected", [
+    ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
+     "Chrome/126.0.0.0 Mobile Safari/537.36", True),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+     "Version/17.5 Mobile/15E148 Safari/604.1", True),
+    ("Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+     "Version/17.5 Mobile/15E148 Safari/604.1", False),
+    ("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) "
+     "Chrome/126.0.0.0 Safari/537.36", False),
+    ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+     "Chrome/126.0.0.0 Safari/537.36", False),
+    ("", False),
+    (None, False),
+])
+def test_phone_agent(agent, expected):
+    from ui.device import phone_agent
+
+    assert phone_agent(agent) is expected
+
+
+# ------------------------------------------------------------------ step 1: homes
+def _homes(at: AppTest) -> dict[str, dict]:
+    return {h["code"]: h for h in at.session_state["street"]["meta"]["homes"]}
+
+
+def test_desktop_street_step_keeps_the_table_editor(desktop):
+    rev = desktop.session_state["street_rev"]
+    assert f"w_homes_{rev}" in desktop.session_state
+    assert f"w_hpos_{rev}_H1" not in desktop.session_state
+
+
+def test_phone_street_step_shows_home_cards(phone):
+    rev = phone.session_state["street_rev"]
+    assert f"w_homes_{rev}" not in phone.session_state, "no table editor on phones"
+    assert phone.number_input(key=f"w_hpos_{rev}_H1").value == 1
+    assert phone.number_input(key=f"w_hkw_{rev}_H2").value == _homes(phone)["H2"]["capacity_kw"]
+    assert phone.toggle(key=f"w_hcon_{rev}_H3").value is True
+
+
+def test_phone_home_cards_edit_add_and_remove(phone):
+    rev = phone.session_state["street_rev"]
+    phone.number_input(key=f"w_hkw_{rev}_H2").set_value(7.5).run()
+    _ok(phone)
+    assert _homes(phone)["H2"]["capacity_kw"] == 7.5
+
+    phone.button(key="add_home").click().run()
+    _ok(phone)
+    new = _homes(phone)["H7"]
+    assert new["position"] == 7 and new["consent"] is False, "a new home needs consent ticked on purpose"
+
+    phone.toggle(key=f"w_hcon_{rev}_H7").set_value(True).run()
+    _ok(phone)
+    assert _homes(phone)["H7"]["consent"] is True
+
+    phone.button(key="rm_home_H7").click().run()
+    _ok(phone)
+    assert "H7" not in _homes(phone)
+
+
+def test_editing_a_home_card_clears_old_results(phone):
+    _goto(phone, "Investigate")
+    phone.button(key="ai-run").click().run()
+    assert phone.session_state["result"] is not None
+    _goto(phone, "Street")
+    rev = phone.session_state["street_rev"]
+    phone.number_input(key=f"w_hpos_{rev}_H6").set_value(8).run()
+    _ok(phone)
+    assert phone.session_state["result"] is None
+
+
+def test_phone_street_diagram_is_compact(phone):
+    import json
+
+    fig = json.loads(phone.get("plotly_chart")[0].proto.spec)
+    assert fig["layout"]["height"] <= 240

@@ -157,7 +157,7 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
   /* Finding cards: badges and long evidence lines wrap inside the card */
   .fd-evidence {{ overflow-wrap: anywhere; }}
   .fd-badge {{ margin-bottom: 2px; }}
-  .fd-legend {{ gap: 8px 14px; font-size: 0.82rem; }}
+  .fd-legend {{ gap: 8px 14px; font-size: 0.82rem; padding-bottom: 6px; }}
 
   /* Steps: the compact "Step 2 of 5" line and progress bar replace the clickable step bar */
   .st-key-w_step_nav, .fd-steps {{ display: none; }}

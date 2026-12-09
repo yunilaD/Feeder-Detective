@@ -11,7 +11,7 @@ import streamlit as st
 from feeder import analysis, config
 from feeder.agent import run_investigation
 from feeder.reports import LANGS, distributor_report, findings_table, homeowner_note
-from ui import charts, components as c, start, state, twin, uploads
+from ui import charts, components as c, device, home_cards, start, state, twin, uploads
 
 CAUSE_ORDER = ("street_voltage", "inverter_settings", "insufficient_evidence")
 TIMELINE_VIEWS = ("3D voltage landscape", "2D charts")
@@ -123,7 +123,10 @@ def page_street() -> None:
         day = b.date_input("Date of data", value=pd.to_datetime(m["date"]).date() if m.get("date") else None,
                            key=f"w_street_date_{state.rev()}")
         state.update_street_details(name, day.isoformat() if day else None)
-        _homes_editor()
+        if device.is_phone():
+            home_cards.render()  # number inputs and toggles are easier to use on a touch screen
+        else:
+            _homes_editor()
         n = len(state.homes())
         if n < config.MIN_HOMES_FOR_COMPARISON:
             st.info(f"Add at least {config.MIN_HOMES_FOR_COMPARISON} homes so neighbours can be compared.")

@@ -8,7 +8,7 @@ from typing import Callable
 import streamlit as st
 
 from feeder import analysis, config
-from ui import charts, state
+from ui import charts, device, state
 from ui.styles import AMBER, CAUSE_COLOUR, GREY, RED, TEAL
 
 # Short labels that fit under a house in the street diagram
@@ -119,7 +119,7 @@ def evidence(observed: list[str], estimated: list[str]) -> str:
 def diagram_legend(analysed: bool, has_voltage: bool) -> None:
     items = ([(TEAL, "Running"), (RED, "Tripped: street voltage"), (AMBER, "Settings suspect"),
               (GREY, "Not enough data")] if analysed else [(GREY, "Not analysed yet")])
-    note = '<span class="fd-small">Number under each home: highest voltage seen</span>' if has_voltage else ""
+    note = '<span class="fd-small">Number under each home: highest voltage seen (V)</span>' if has_voltage else ""
     html('<div class="fd-legend">' + "".join(f'<span><i style="background:{c}"></i>{t}</span>'
                                               for c, t in items) + note + "</div>")
 
@@ -137,7 +137,8 @@ def street_diagram(result: dict | None = None) -> None:
     tl = state.timeline()
     if not tl.empty:
         peaks = {h["home"]: h["max_voltage_v"] for h in state.overview()["homes"]}
-    st.plotly_chart(charts.street_diagram(homes, status, peaks), width="stretch", config=charts.STATIC_CONFIG,
+    st.plotly_chart(charts.street_diagram(homes, status, peaks, compact=device.is_phone()), width="stretch",
+                    config=charts.STATIC_CONFIG,
                     key=f"diagram_{'result' if result else 'plain'}")
     diagram_legend(bool(result), bool(peaks))
 

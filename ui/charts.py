@@ -10,6 +10,14 @@ from ui.styles import AMBER, BORDER, GREY, GRID, HOME_RAMP, MUTED, RED, SURFACE,
 FONT = dict(family="Inter, Segoe UI, sans-serif", size=14, color=TEXT)
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 STATIC_CONFIG = {"displayModeBar": False, "staticPlot": False}
+# Street diagram sizes. Phones fit six houses in about 330 px: smaller text, houses moved right
+# so "Transformer" clears the first one, and every other house's label one row lower.
+DIAGRAM_SIZES = {
+    "desktop": {"height": 270, "code": 15, "note": 12, "shift": 0.0, "stagger": 0.0, "bottom": -0.72,
+                "left": -0.7, "unit": " V", "far_end": "Far end of the line →"},
+    "phone": {"height": 240, "code": 12, "note": 10, "shift": 0.6, "stagger": 0.42, "bottom": -1.15,
+              "left": -1.0, "unit": "", "far_end": "Far end →"},
+}
 SYNTHETIC_BADGE = dict(text="Synthetic demo data", xref="paper", yref="paper", x=1, y=1.0, xanchor="right",
                        yanchor="bottom", showarrow=False, font=dict(size=12, color="#8A5300"), bgcolor="#FDF1DC",
                        borderpad=4)
@@ -39,63 +47,78 @@ def _base_layout(fig: go.Figure, height: int, synthetic: bool) -> go.Figure:
 
 
 # ------------------------------------------------------------------ street diagram
-def street_diagram(homes: list[dict], status: dict[str, tuple[str, str]] | None = None,
-                   max_voltage: dict[str, float | None] | None = None) -> go.Figure:
-    """Transformer on the left, the power line, and one house per home placed by position.
-    `status` maps home -> (colour, label); without it every house is grey (not analysed yet)."""
-    status = status or {}
-    max_voltage = max_voltage or {}
+def _house_positions(homes: list[dict], shift: float) -> dict[str, float]:
+    """x of each house: its position from the transformer; homes without one go at the far end."""
     last = max([h.get("position") or 0 for h in homes] + [0])
     xs = {}
     for h in homes:
         if h.get("position") is None:
             last += 1
-        xs[h["code"]] = h.get("position") if h.get("position") is not None else last
-    right = max(list(xs.values()) + [1]) + 2.0
+        xs[h["code"]] = (h.get("position") if h.get("position") is not None else last) + shift
+    return xs
 
-    fig = go.Figure()
+
+def _house_shapes(x: float, colour: str) -> list[dict]:
+    return [
+        dict(type="line", x0=x, x1=x, y0=0, y1=0.42, line=dict(color=GREY, width=2)),
+        dict(type="rect", x0=x - 0.28, x1=x + 0.28, y0=0.42, y1=0.92, fillcolor=colour,
+             line=dict(color=SURFACE, width=2)),
+        dict(type="path", path=f"M {x - 0.36},0.92 L {x},1.22 L {x + 0.36},0.92 Z",
+             fillcolor=colour, line=dict(color=SURFACE, width=2)),
+    ]
+
+
+def _house_hover(h: dict, label: str, v: float | None) -> str:
+    return (f"<b>{h['code']}</b><br>Position {h.get('position') or '?'} from transformer"
+            f"<br>System size {h.get('capacity_kw') or '?'} kW"
+            + (f"<br>{label.replace('<br>', ' ')}" if label else "")
+            + (f"<br>Highest voltage {v:.1f} V" if v else ""))
+
+
+def street_diagram(homes: list[dict], status: dict[str, tuple[str, str]] | None = None,
+                   max_voltage: dict[str, float | None] | None = None, compact: bool = False) -> go.Figure:
+    """Transformer on the left, the power line, and one house per home placed by position.
+    `status` maps home -> (colour, label); without it every house is grey (not analysed yet).
+    compact is the phone version: smaller text, and the labels of every other house sit lower
+    so neighbours never overlap. Labels are text under each house, so nothing needs a hover."""
+    size = DIAGRAM_SIZES["phone" if compact else "desktop"]
+    status, max_voltage = status or {}, max_voltage or {}
+    xs = _house_positions(homes, size["shift"])
+    right = max(list(xs.values()) + [1]) + 2.0
     shapes = [
         dict(type="line", x0=0.35, x1=right, y0=0, y1=0, line=dict(color=GREY, width=3)),
         dict(type="rect", x0=-0.38, x1=0.38, y0=-0.3, y1=0.3, fillcolor="#5F5E5A", line=dict(color="#5F5E5A")),
     ]
     annotations = [
-        dict(x=0, y=0, text="<b>T</b>", showarrow=False, font=dict(color="white", size=16)),
-        dict(x=0, y=0.42, text="Transformer", showarrow=False, yanchor="bottom", font=dict(color=MUTED, size=13)),
-        dict(x=right, y=0.06, text="Far end of the line →", showarrow=False, xanchor="right",
-             yanchor="bottom", font=dict(color=MUTED, size=12)),
+        dict(x=0, y=0, text="<b>T</b>", showarrow=False, font=dict(color="white", size=size["code"] + 1)),
+        dict(x=0, y=0.42, text="Transformer", showarrow=False, yanchor="bottom",
+             font=dict(color=MUTED, size=size["note"] + 1)),
+        dict(x=right, y=0.06, text=size["far_end"], showarrow=False, xanchor="right",
+             yanchor="bottom", font=dict(color=MUTED, size=size["note"])),
     ]
     hx, hy, htext = [], [], []
-    for h in homes:
+    for i, h in enumerate(sorted(homes, key=lambda h: xs[h["code"]])):
         code, x = h["code"], xs[h["code"]]
         colour, label = status.get(code, (GREY, ""))
-        shapes += [
-            dict(type="line", x0=x, x1=x, y0=0, y1=0.42, line=dict(color=GREY, width=2)),
-            dict(type="rect", x0=x - 0.28, x1=x + 0.28, y0=0.42, y1=0.92, fillcolor=colour,
-                 line=dict(color=SURFACE, width=2)),
-            dict(type="path", path=f"M {x - 0.36},0.92 L {x},1.22 L {x + 0.36},0.92 Z",
-                 fillcolor=colour, line=dict(color=SURFACE, width=2)),
-        ]
+        shapes += _house_shapes(x, colour)
         annotations.append(dict(x=x, y=0.67, text=f"<b>{code}</b>", showarrow=False,
-                                font=dict(color="white", size=15)))
+                                font=dict(color="white", size=size["code"])))
         v = max_voltage.get(code)
-        lines = ([f"<b>{label}</b>"] if label else []) + \
-                ([f"<span style='color:{MUTED}'>{v:.1f} V</span>"] if v else [])
+        volts = f"<span style='color:{MUTED}'>{v:.1f}{size['unit']}</span>" if v else ""
+        lines = [part for part in (f"<b>{label}</b>" if label else "", volts) if part]
         if lines:
-            annotations.append(dict(x=x, y=-0.12, text="<br>".join(lines), showarrow=False, yanchor="top",
-                                    font=dict(color=TEXT, size=12)))
+            annotations.append(dict(x=x, y=-0.12 - (size["stagger"] if i % 2 else 0), text="<br>".join(lines),
+                                    showarrow=False, yanchor="top", font=dict(color=TEXT, size=size["note"])))
         hx.append(x)
         hy.append(0.67)
-        htext.append(f"<b>{code}</b><br>Position {h.get('position') or '?'} from transformer"
-                     f"<br>System size {h.get('capacity_kw') or '?'} kW"
-                     + (f"<br>{label.replace('<br>', ' ')}" if label else "")
-                     + (f"<br>Highest voltage {v:.1f} V" if v else ""))
-    fig.add_trace(go.Scatter(x=hx, y=hy, mode="markers", marker=dict(size=40, opacity=0),
-                             hovertext=htext, hoverinfo="text", showlegend=False))
-    fig.update_layout(shapes=shapes, annotations=annotations, height=270, paper_bgcolor=SURFACE,
+        htext.append(_house_hover(h, label, v))
+    fig = go.Figure(go.Scatter(x=hx, y=hy, mode="markers", marker=dict(size=40, opacity=0),
+                               hovertext=htext, hoverinfo="text", showlegend=False))
+    fig.update_layout(shapes=shapes, annotations=annotations, height=size["height"], paper_bgcolor=SURFACE,
                       plot_bgcolor=SURFACE, margin=dict(l=6, r=6, t=6, b=6), font=FONT,
                       hoverlabel=dict(bgcolor=SURFACE, bordercolor=BORDER, font=dict(color=TEXT)))
-    fig.update_xaxes(visible=False, range=[-0.7, right + 0.2], fixedrange=True)
-    fig.update_yaxes(visible=False, range=[-0.72, 1.28], fixedrange=True)
+    fig.update_xaxes(visible=False, range=[size["left"], right + 0.2], fixedrange=True)
+    fig.update_yaxes(visible=False, range=[size["bottom"], 1.28], fixedrange=True)
     return fig
 
 
