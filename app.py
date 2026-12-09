@@ -25,4 +25,5 @@ else:
     components.guarded("stepper", components.stepper)
     step = st.session_state.step
     components.guarded(step, pages.PAGES.get(step, pages.page_street))
+    components.guarded("navigation", lambda: components.step_nav(step))
 components.guarded("settings", start.settings_panel)

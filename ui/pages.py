@@ -144,7 +144,6 @@ def page_street() -> None:
                     "data_points": "Readings", "max_voltage_v": "Max V", "minutes_above_limit": "Min above limit",
                     "trip_count": "Switch-offs"})
                 st.dataframe(ov, width="stretch", hide_index=True)
-    c.next_button("Street")
 
 
 # ------------------------------------------------------------------ step 2: upload
@@ -276,7 +275,6 @@ def page_upload() -> None:
     hs = state.homes()
     if not hs:
         st.info("Add homes in Step 1 first.")
-        c.next_button("Upload")
         return
     consented = [h["code"] for h in hs if h.get("consent")]
     pending = sum(uploads.pending_count(h) for h in consented)
@@ -300,7 +298,6 @@ def page_upload() -> None:
         st.markdown("#### Review and add to the timeline")
         for code, name, rec in ready:
             _review(code, name, rec)
-    c.next_button("Upload", disabled=state.street()["readings"].empty)
 
 
 # ------------------------------------------------------------------ step 3: timeline
@@ -320,7 +317,6 @@ def page_timeline() -> None:
     tl = state.timeline()
     if tl.empty:
         st.info("No readings yet. Add data in Step 2.")
-        c.next_button("Timeline")
         return
     limit = state.upper()
     m = state.cached_metrics(tl, limit)
@@ -356,7 +352,6 @@ def page_timeline() -> None:
                 st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="chart_landscape")
                 st.caption("Time of day runs along one side and homes along the other, from the transformer to "
                            "the far end. Height and colour show voltage. Drag to turn the view.")
-        c.next_button("Timeline")
         return
 
     tday = tl[tl["timestamp"].dt.date == day]
@@ -374,7 +369,6 @@ def page_timeline() -> None:
                         config=charts.PLOT_CONFIG, key="chart_power")
         st.caption("Output drops to zero while an inverter is off. The red strip shows which home was off and "
                    "when; shaded time means at least one home was off. Gaps mean no data. " + config.TIMEZONE_NOTE)
-    c.next_button("Timeline")
 
 
 # ------------------------------------------------------------------ step 4: investigate
@@ -521,7 +515,6 @@ def page_investigate() -> None:
             c.html(f'<div class="fd-card-title">Running normally</div>{c.chips(running)}'
                    '<div class="fd-muted">No switch-offs found for these homes.</div>')
     _details(res)
-    c.next_button("Investigate")
 
 
 # ------------------------------------------------------------------ step 5: reports

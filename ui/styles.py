@@ -86,6 +86,10 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .fd-steps span {{ height: 5px; border-radius: 3px; background: {BORDER}; }}
 .fd-steps span.done {{ background: {TEAL}; }}
 .fd-steps span.current {{ background: {BLUE}; }}
+.fd-phone-steps {{ display: none; margin: 2px 0 10px 0; }}
+.fd-phone-step {{ font-weight: 700; font-size: 1.05rem; color: {TEXT}; margin-bottom: 6px; }}
+.fd-phone-bar {{ height: 4px; border-radius: 2px; background: {BORDER}; overflow: hidden; }}
+.fd-phone-bar span {{ display: block; height: 100%; background: {BLUE}; border-radius: 2px; }}
 
 /* Metric cards */
 .fd-metrics {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 4px 0 12px 0; }}
@@ -154,6 +158,13 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
   .fd-evidence {{ overflow-wrap: anywhere; }}
   .fd-badge {{ margin-bottom: 2px; }}
   .fd-legend {{ gap: 8px 14px; font-size: 0.82rem; }}
+
+  /* Steps: the compact "Step 2 of 5" line and progress bar replace the clickable step bar */
+  .st-key-w_step_nav, .fd-steps {{ display: none; }}
+  .fd-phone-steps {{ display: block; }}
+  /* Back and Next side by side; the spacer column and an empty side give way */
+  .st-key-row-step-nav [data-testid="stColumn"]:nth-child(2),
+  .st-key-row-step-nav [data-testid="stColumn"]:not(:has(button)) {{ display: none; }}
 
   /* Rows that stay side by side on phones (containers keyed "row-...") */
   [class*="st-key-row-"] [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap; gap: 8px; }}

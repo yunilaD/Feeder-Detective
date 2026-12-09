@@ -60,19 +60,35 @@ def stepper() -> None:
                          label_visibility="collapsed", width="stretch")
     bars = "".join(f'<span class="{"current" if s == current else "done" if s in done else ""}"></span>'
                    for s in state.STEPS)
-    html(f'<div class="fd-steps">{bars}</div>')
+    # wide screens show the clickable bar above; phones show a compact "Step 2 of 5 · Upload" line
+    n, total = state.STEPS.index(current) + 1, len(state.STEPS)
+    phone = (f'<div class="fd-phone-steps"><div class="fd-phone-step">Step {n} of {total} · {escape(current)}</div>'
+             f'<div class="fd-phone-bar" role="progressbar" aria-label="Progress" aria-valuemin="1" '
+             f'aria-valuemax="{total}" aria-valuenow="{n}"><span style="width:{round(100 * n / total)}%"></span>'
+             f'</div></div>')
+    html(f'<div class="fd-steps">{bars}</div>{phone}')
 
 
-def next_button(step: str, label: str | None = None, disabled: bool = False) -> None:
-    """Right-aligned button that moves to the next step."""
+def _next_blocked(step: str) -> bool:
+    """Upload needs at least one reading on the timeline before the analysis steps make sense."""
+    return step == "Upload" and state.street()["readings"].empty
+
+
+def step_nav(step: str) -> None:
+    """Large Back and Next buttons at the bottom of every step (side by side, also on phones)."""
     i = state.STEPS.index(step)
-    if i + 1 >= len(state.STEPS):
-        return
-    nxt = state.STEPS[i + 1]
     st.divider()
-    _, right = st.columns([4, 1])
-    right.button(label or f"Next: {nxt}", key=f"next_{step}", type="primary", width="stretch",
-                 icon=":material/arrow_forward:", on_click=state.go, args=(nxt,), disabled=disabled)
+    with st.container(key="row-step-nav"):
+        back, _, forward = st.columns([1, 2, 1])
+        if i > 0:
+            prev = state.STEPS[i - 1]
+            back.button("Back", key=f"back_{step}", width="stretch", icon=":material/arrow_back:",
+                        on_click=state.go, args=(prev,), help=f"Back to {prev}")
+        if i + 1 < len(state.STEPS):
+            nxt = state.STEPS[i + 1]
+            forward.button(f"Next: {nxt}", key=f"next_{step}", type="primary", width="stretch",
+                           icon=":material/arrow_forward:", on_click=state.go, args=(nxt,),
+                           disabled=_next_blocked(step))
 
 
 # ------------------------------------------------------------------ small pieces

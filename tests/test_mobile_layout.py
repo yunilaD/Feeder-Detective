@@ -84,3 +84,39 @@ def test_phone_stylesheet_has_the_touch_rules():
                  "repeat(2, minmax(0, 1fr))", "[class*=\"st-key-card\"] { padding: 12px"):
         assert rule in phone, rule
     assert styles.NOTE_FONTS.startswith("'Noto Sans Sinhala', 'Noto Sans Tamil'")
+
+
+# ------------------------------------------------------------------ navigation
+@pytest.mark.parametrize("view", [None, "phone"])
+def test_every_step_ends_with_back_and_next(offline, view):
+    at = _loaded(view)
+    for i, step in enumerate(STEPS):
+        _goto(at, step)
+        _ok(at)
+        keys = {b.key for b in at.button}
+        assert (f"back_{step}" in keys) == (i > 0), step
+        assert (f"next_{step}" in keys) == (i < len(STEPS) - 1), step
+
+
+def test_back_and_next_move_between_steps(phone):
+    phone.button(key="next_Street").click().run()
+    assert phone.session_state["step"] == "Upload"
+    phone.button(key="next_Upload").click().run()
+    assert phone.session_state["step"] == "Timeline"
+    phone.button(key="back_Timeline").click().run()
+    assert phone.session_state["step"] == "Upload"
+
+
+def test_phone_step_header_names_the_step(phone):
+    _goto(phone, "Upload")
+    header = [m.value for m in phone.markdown if "fd-phone-steps" in str(m.value)]
+    assert header and "Step 2 of 5 · Upload" in header[0]
+    assert 'style="width:40%"' in header[0]
+
+
+def test_next_waits_for_data_on_the_upload_step(offline):
+    at = _app()
+    at.button(key="land_empty").click().run()
+    _goto(at, "Upload")
+    _ok(at)
+    assert at.button(key="next_Upload").disabled
