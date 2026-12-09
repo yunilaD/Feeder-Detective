@@ -57,7 +57,7 @@ def _card(h: dict) -> None:
     with st.container(key=f"card-hedit-{code}"):
         with st.container(key=f"row-htitle-{code}"):
             title, remove = st.columns([3, 2], vertical_alignment="center")
-            title.markdown(f'<div class="fd-card-title" style="margin:0">{escape(code)}</div>',
+            title.markdown(f'<div class="fd-card-title fd-hedit-title">{escape(code)}</div>',
                            unsafe_allow_html=True)
             remove.button("Remove", key=f"rm_home_{code}", type="tertiary", icon=":material/delete:",
                           on_click=_remove_home, args=(code,), width="stretch")

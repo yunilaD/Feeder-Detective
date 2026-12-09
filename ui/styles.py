@@ -78,6 +78,9 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .fd-muted {{ color: {MUTED}; font-size: 0.9rem; }}
 .fd-small {{ color: {GREY}; font-size: 0.82rem; }}
 .fd-card-title {{ font-size: 1.2rem; font-weight: 700; margin: 0 0 8px 0; }}
+/* Home card title on phones: no margins, so it lines up with the Remove button beside it */
+.fd-hedit-title {{ margin: 0; }}
+[class*="st-key-row-htitle-"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
 .fd-summary {{ font-size: 1.25rem; font-weight: 600; line-height: 1.45; }}
 .fd-section {{ font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   color: {MUTED}; margin: 12px 0 4px 0; }}

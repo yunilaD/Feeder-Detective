@@ -586,10 +586,19 @@ def page_reports() -> None:
         st.info("Run the investigation in Step 4 first.")
         st.button("Go to Step 4", on_click=state.go, args=("Investigate",), type="primary")
         return
+    _notes_section(res)
+    _report_section(res)
+
+
+def _notes_section(res: dict) -> None:
+    """Pick a home and a language, write the notes with Gemini on a button press, show one note."""
     findings = res["findings"]
     codes = [f["home"] for f in findings]
     flagged = [f["home"] for f in findings if f["cause"] in ("inverter_settings", "street_voltage")]
     st.markdown("#### Notes for homeowners")
+    if not codes:
+        st.info("No homes to write notes for: the investigation found no homes with data.")
+        return
     pick_home, pick_lang = st.columns([3, 2], vertical_alignment="bottom")
     with pick_home:
         home = c.choice("Home", codes, key=f"w_report_home_{state.rev()}", default=(flagged or codes)[0])
@@ -603,6 +612,8 @@ def page_reports() -> None:
         _write_notes([home] if one else codes, res)
     _note_view(home, lang)
 
+
+def _report_section(res: dict) -> None:
     st.markdown("#### Evidence report for the distributor")
     report = distributor_report(res, state.meta())
     with st.container(key="card-report", height=560):

@@ -17,6 +17,7 @@ Skipped when Playwright or its Chromium browser is not installed
 from __future__ import annotations
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -36,6 +37,8 @@ DEMO_LABEL = "Try the demo street (synthetic data)"
 PHONE_AGENT = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
                "Chrome/126.0.0.0 Mobile Safari/537.36")
 SERVER_START_S = 90
+SERVER_TRIES = 3
+LOG_TAIL_CHARS = 3_000
 STEP_TIMEOUT_MS = 60_000
 SETTLE_MS = 1_200  # charts and the 3D street draw a moment after Streamlit's rerun ends
 AFTER_ACTIONS = ("Investigate", "Reports")  # their main screenshot shows the findings and the notes
@@ -53,38 +56,64 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _wait_healthy(url: str, proc: subprocess.Popen) -> None:
+def _healthy(url: str, proc: subprocess.Popen) -> bool:
+    """True once the server answers; False if it exited first. Raises if it never starts."""
     deadline = time.monotonic() + SERVER_START_S
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"Streamlit exited early with code {proc.returncode}")
+            return False
         try:
             with urllib.request.urlopen(f"{url}/_stcore/health", timeout=2) as resp:
                 if resp.status == 200:
-                    return
+                    return True
         except OSError:
             time.sleep(0.5)
     raise RuntimeError(f"Streamlit did not start within {SERVER_START_S} s")
 
 
-@pytest.fixture(scope="module")
-def server():
-    port = _free_port()
-    cmd = [sys.executable, "-m", "streamlit", "run", str(ROOT / "app.py"), "--server.headless", "true",
-           "--server.address", "127.0.0.1", "--server.port", str(port), "--server.fileWatcherType", "none",
-           "--browser.gatherUsageStats", "false"]
-    proc = subprocess.Popen(cmd, cwd=ROOT, env={**os.environ, "FEEDER_MOCK": "1"},
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    url = f"http://127.0.0.1:{port}"
+def _stop(proc: subprocess.Popen) -> None:
+    proc.terminate()
     try:
-        _wait_healthy(url, proc)
-        yield url
-    finally:
-        proc.terminate()
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def _log_tail(log_path: Path) -> str:
+    return log_path.read_text(encoding="utf-8", errors="replace")[-LOG_TAIL_CHARS:]
+
+
+def _launch(log, log_path: Path) -> tuple[subprocess.Popen, str]:
+    """Start Streamlit in offline mode on a free port. Another program can take the port between
+    picking it and Streamlit binding it, so a server that exits during start-up gets a new port."""
+    for _ in range(SERVER_TRIES):
+        port = _free_port()
+        cmd = [sys.executable, "-m", "streamlit", "run", str(ROOT / "app.py"), "--server.headless", "true",
+               "--server.address", "127.0.0.1", "--server.port", str(port), "--server.fileWatcherType", "none",
+               "--browser.gatherUsageStats", "false"]
+        proc = subprocess.Popen(cmd, cwd=ROOT, env={**os.environ, "FEEDER_MOCK": "1"},
+                                stdout=log, stderr=subprocess.STDOUT)
+        url = f"http://127.0.0.1:{port}"
         try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            if _healthy(url, proc):
+                return proc, url
+        except RuntimeError as exc:
+            _stop(proc)
+            raise RuntimeError(f"{exc}. Server log:\n{_log_tail(log_path)}") from exc
+        _stop(proc)
+    raise RuntimeError(f"Streamlit exited during start-up {SERVER_TRIES} times. Server log:\n"
+                       f"{_log_tail(log_path)}")
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    log_path = tmp_path_factory.mktemp("streamlit") / "server.log"
+    with log_path.open("w", encoding="utf-8") as log:
+        proc, url = _launch(log, log_path)
+        try:
+            yield url
+        finally:
+            _stop(proc)
 
 
 @pytest.fixture(scope="module")
@@ -112,7 +141,7 @@ def save(tmp_path) -> Callable[[Path], Save]:
 
 
 # ------------------------------------------------------------------ helpers
-def _press(page, label: str, touch: bool, scope: str = "button") -> None:
+def _press(page, label: str | re.Pattern, touch: bool, scope: str = "button") -> None:
     target = page.locator(scope, has_text=label).first
     target.scroll_into_view_if_needed()
     target.tap() if touch else target.click()
@@ -172,7 +201,7 @@ def _step_actions(page, step: str, touch: bool, shot: Callable[[str], None]) -> 
         _show(page, ".st-key-card-twin")
         shot("twin")
     elif step == "Reports":
-        _press(page, "Write notes for H3", touch)
+        _press(page, re.compile(r"Write notes for H\d+"), touch)  # the first flagged home
         page.locator(".fd-note").wait_for(timeout=STEP_TIMEOUT_MS)
         _press(page, "Sinhala", touch, scope=".st-key-w_note_lang button")
         page.wait_for_timeout(SETTLE_MS)

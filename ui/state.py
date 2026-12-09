@@ -96,7 +96,7 @@ def safe_callback(where: str) -> Callable[[Callable[..., None]], Callable[..., N
                 fn(*args, **kwargs)
             except Exception as exc:  # noqa: BLE001 - shown as a friendly message
                 remember_error(where, exc)
-                flash("error", "That action did not work. Try again, or press Reset in the sidebar to start over.")
+                flash("error", "That action did not work. Try again, or press Reset at the top of Step 1 to start over.")
         return run
     return wrap
 

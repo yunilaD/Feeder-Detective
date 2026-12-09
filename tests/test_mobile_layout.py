@@ -369,6 +369,25 @@ def test_reports_keep_all_three_downloads(phone):
     assert len(at.get("download_button")) == 3
 
 
+def test_reports_with_no_findings_skip_the_notes_but_keep_the_report(phone):
+    _goto(phone, "Investigate")
+    phone.button(key="ai-run").click().run()
+    phone.session_state["result"] = {**phone.session_state["result"], "findings": []}
+    _goto(phone, "Reports")
+    _ok(phone)
+    assert any("No homes to write notes for" in i.value for i in phone.info)
+    assert len(phone.get("download_button")) == 3
+
+
+def test_a_failed_action_points_to_reset_on_step_one(monkeypatch):
+    from ui import state
+    said = []
+    monkeypatch.setattr(state, "remember_error", lambda where, exc: None)
+    monkeypatch.setattr(state, "flash", lambda kind, message: said.append(message))
+    state.safe_callback("test")(lambda: 1 / 0)()
+    assert said and "sidebar" not in said[0] and "Step 1" in said[0]
+
+
 # ------------------------------------------------------------------ performance
 @pytest.mark.parametrize("view", [None, "phone"])
 def test_each_step_renders_at_most_one_3d_frame(offline, view):
