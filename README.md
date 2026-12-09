@@ -173,6 +173,10 @@ Real household data lives only in `data/real/<street>/` (ignored by git), using 
 - Sinhala and Tamil notes are reviewed by native speakers on the team before they are sent; reviewed text goes in `data/translations/<home>_<lang>.txt`.
 - Synthetic data is always labelled.
 
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled three.js keeps its own MIT licence in [`street3d/THREE_LICENSE.txt`](street3d/THREE_LICENSE.txt).
+
 ## Tech
 
 Python 3.12 · Streamlit · pandas · Plotly · three.js (bundled) · Gemini API (google-genai) · Google Agent Development Kit · pytest · Playwright · built in Google Antigravity.
