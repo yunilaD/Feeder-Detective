@@ -72,3 +72,15 @@ def test_settings_are_on_every_step(desktop, step):
     _goto(desktop, step)
     _ok(desktop)
     assert desktop.number_input(key="upper").value == desktop.session_state["upper"]
+
+
+# ------------------------------------------------------------------ phone stylesheet
+def test_phone_stylesheet_has_the_touch_rules():
+    from ui import styles
+
+    css = styles._CSS
+    phone = css[css.index("@media (max-width: 640px)"):]
+    for rule in ("padding: 0.6rem 12px", "min-height: 44px", "font-size: 16px !important",
+                 "repeat(2, minmax(0, 1fr))", "[class*=\"st-key-card\"] { padding: 12px"):
+        assert rule in phone, rule
+    assert styles.NOTE_FONTS.startswith("'Noto Sans Sinhala', 'Noto Sans Tamil'")

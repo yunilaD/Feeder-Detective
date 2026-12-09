@@ -26,13 +26,15 @@ CAUSE_COLOUR = {
     "insufficient_evidence": GREY,
     "no_trips": TEAL,
 }
-NOTE_FONTS = "'Nirmala UI', 'Iskoola Pota', 'Latha', 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif"
+# Noto first (Android and most Linux), then the iOS, macOS and Windows fonts for Sinhala and Tamil
+NOTE_FONTS = ("'Noto Sans Sinhala', 'Noto Sans Tamil', 'Sinhala Sangam MN', 'Tamil Sangam MN', "
+              "'Nirmala UI', 'Iskoola Pota', 'Latha', sans-serif")
+PHONE_MAX_PX = 640  # the phone layout applies at this width and below
 
 _CSS = f"""
 <style>
 .block-container {{ padding-top: 1.2rem; padding-bottom: 3rem; max-width: 1480px; }}
 h1, h2, h3 {{ letter-spacing: -0.01em; }}
-[data-testid="stSidebar"] {{ border-right: 1px solid {BORDER}; }}
 
 /* Cards: any container whose key starts with "card" */
 [class*="st-key-card"] {{
@@ -107,6 +109,59 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 
 /* Bigger primary buttons for AI actions */
 [class*="st-key-ai-"] button {{ min-height: 3rem; font-size: 1.05rem; font-weight: 600; }}
+
+/* ---------------------------------------------------------------- phones (360 to 640 px) */
+@media (max-width: {PHONE_MAX_PX}px) {{
+  html {{ font-size: 16px; }}
+  .block-container {{ padding: 0.6rem 12px 4rem 12px; }}
+  [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{
+    font-size: 15.5px; line-height: 1.55; }}
+  [data-testid="stCaptionContainer"] {{ font-size: 13.5px; }}
+  [data-testid="stMarkdownContainer"] h2 {{ font-size: 1.35rem; }}
+  [data-testid="stMarkdownContainer"] h3 {{ font-size: 1.25rem; }}
+  [data-testid="stMarkdownContainer"] h4 {{ font-size: 1.12rem; padding-top: 0.4rem; }}
+
+  /* Touch-size buttons across the full width; 16px inputs so phones do not zoom in on focus */
+  .stButton button, .stDownloadButton button, .stFormSubmitButton button {{ width: 100%; min-height: 44px; }}
+  [class*="st-key-ai-"] button, [class*="st-key-next_"] button, [class*="st-key-back_"] button,
+  [class*="st-key-top_demo"] button, [class*="st-key-land_demo"] button {{ min-height: 50px; }}
+  /* long button labels wrap onto a second line instead of being cut off */
+  .stButton button .stMarkdownEllipsis, .stButton button .stMarkdownEllipsis p,
+  .stDownloadButton button .stMarkdownEllipsis, .stDownloadButton button .stMarkdownEllipsis p {{
+    white-space: normal; text-overflow: clip; text-align: center; line-height: 1.25; }}
+  input, textarea, select, [data-baseweb="select"] div {{ font-size: 16px !important; }}
+
+  /* Header: title, then the status pills under it */
+  .fd-header {{ flex-direction: column; gap: 6px; }}
+  .fd-title {{ font-size: 1.6rem; }}
+  .fd-subtitle {{ font-size: 0.92rem; margin-top: 2px; }}
+  .fd-pills {{ justify-content: flex-start; padding-top: 0; }}
+  .fd-pill {{ font-size: 0.8rem; padding: 3px 10px; }}
+
+  /* Cards: less padding; the 3D street gets almost the whole width */
+  [class*="st-key-card"] {{ padding: 12px; border-radius: 10px; }}
+  [class*="st-key-card-report"] {{ padding: 12px; }}
+  [class*="st-key-card-twin"] {{ padding: 4px; }}
+  .fd-card-title {{ font-size: 1.1rem; }}
+
+  /* Metric cards in a 2 x 2 grid */
+  .fd-metrics {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }}
+  .fd-metric {{ padding: 10px 12px; }}
+  .fd-metric .label {{ font-size: 0.82rem; }}
+  .fd-metric .value {{ font-size: 1.5rem; }}
+
+  /* Finding cards: badges and long evidence lines wrap inside the card */
+  .fd-evidence {{ overflow-wrap: anywhere; }}
+  .fd-badge {{ margin-bottom: 2px; }}
+  .fd-legend {{ gap: 8px 14px; font-size: 0.82rem; }}
+
+  /* Rows that stay side by side on phones (containers keyed "row-...") */
+  [class*="st-key-row-"] [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap; gap: 8px; }}
+  [class*="st-key-row-"] [data-testid="stColumn"] {{ min-width: 0; }}
+
+  /* Homeowner notes in large text */
+  .fd-note {{ font-size: 1.25rem; line-height: 1.85; }}
+}}
 </style>
 """
 
