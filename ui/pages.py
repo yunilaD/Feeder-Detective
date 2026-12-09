@@ -11,9 +11,10 @@ import streamlit as st
 from feeder import analysis, config
 from feeder.agent import run_investigation
 from feeder.reports import LANGS, distributor_report, findings_table, homeowner_note
-from ui import charts, components as c, state, uploads
+from ui import charts, components as c, state, twin, uploads
 
 CAUSE_ORDER = ("street_voltage", "inverter_settings", "insufficient_evidence")
+TIMELINE_VIEWS = ("3D voltage landscape", "2D charts")
 NOTE_SOURCE = {
     "template": "Written from the English template",
     "gemini": "Translated by Gemini (live)",
@@ -354,6 +355,12 @@ def page_upload() -> None:
 
 
 # ------------------------------------------------------------------ step 3: timeline
+def _keep_view() -> None:
+    """Clicking the selected view again would leave nothing selected: keep the first view instead."""
+    if st.session_state.get("w_tl_view") is None:
+        st.session_state.w_tl_view = TIMELINE_VIEWS[0]
+
+
 def _order(tl: pd.DataFrame) -> list[str]:
     order = [h["code"] for h in state.homes()]
     return order + sorted(h for h in tl["home"].unique() if h not in order)
@@ -377,14 +384,35 @@ def page_timeline() -> None:
         ("Highest voltage seen", f"{peak:.1f} V" if peak else "None", f"at {m['peak_home']}" if peak else "",
          "red" if peak and peak > limit else "teal"),
     ])
+    synthetic = state.is_synthetic()
+    with st.container(key="card-twin"):
+        twin.street_twin(height=660)
+    st.caption(f"Press Play to replay the day. Columns that break the red glass sheet are above the "
+               f"{limit:.1f} V legal limit. Hover a house for details.")
+
     days = sorted(tl["timestamp"].dt.date.unique())
-    pick, _ = st.columns([1, 3])
-    day = pick.selectbox("Day", days, format_func=lambda d: d.strftime("%A %d %B %Y"), key="w_day",
-                         disabled=len(days) == 1)
+    st.session_state.setdefault("w_tl_view", TIMELINE_VIEWS[0])
+    view_col, day_col = st.columns([2, 1], vertical_alignment="bottom")
+    view = view_col.segmented_control("View", TIMELINE_VIEWS, key="w_tl_view",
+                                      on_change=_keep_view) or TIMELINE_VIEWS[0]
+    day = day_col.selectbox("Day", days, format_func=lambda d: d.strftime("%A %d %B %Y"),
+                            key=f"w_day_{state.rev()}", disabled=len(days) == 1)
+    if view == TIMELINE_VIEWS[0]:
+        fig = twin.landscape(tl, twin.twin_homes(state.meta().get("homes") or []), str(day), limit, synthetic)
+        if fig is None:
+            st.info("No voltage readings on this day, so there is no voltage landscape to draw. "
+                    "Choose 2D charts to see solar output.", icon=":material/info:")
+        else:
+            with st.container(key="card-chart-landscape"):
+                st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="chart_landscape")
+                st.caption("Time of day runs along one side and homes along the other, from the transformer to "
+                           "the far end. Height and colour show voltage. Drag to turn the view.")
+        c.next_button("Timeline")
+        return
+
     tday = tl[tl["timestamp"].dt.date == day]
     order = _order(tday)
     windows = [w for w in state.cached_windows(tl) if w["start"].date() == day]
-    synthetic = state.is_synthetic()
     with st.container(key="card-chart-voltage"):
         st.markdown("#### Grid voltage at each home")
         st.plotly_chart(charts.voltage_chart(tday, order, limit, synthetic), width="stretch",
@@ -527,8 +555,10 @@ def page_investigate() -> None:
         ("Switch-offs investigated", str(len(res["trips"])), "across the street", "grey"),
         ("Energy not produced", f"{t['kwh_lost']:.1f} kWh", "estimated", "amber"),
     ])
-    with st.container(key="card-diagram"):
-        c.street_diagram(res)
+    with st.container(key="card-twin"):
+        twin.street_twin(res["findings"], height=600)
+    st.caption("Amber ring: inverter settings likely too strict. Red ring and OFF badge: the inverter is "
+               "switched off at that moment. Press Play to replay the day.")
     groups = {cause: [f for f in res["findings"] if f["cause"] == cause] for cause in CAUSE_ORDER}
     shown = [cause for cause in CAUSE_ORDER if groups[cause]]
     for i in range(0, len(shown), 2):

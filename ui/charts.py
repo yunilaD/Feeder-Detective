@@ -10,6 +10,9 @@ from ui.styles import AMBER, BORDER, GREY, GRID, HOME_RAMP, MUTED, RED, SURFACE,
 FONT = dict(family="Inter, Segoe UI, sans-serif", size=14, color=TEXT)
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 STATIC_CONFIG = {"displayModeBar": False, "staticPlot": False}
+SYNTHETIC_BADGE = dict(text="Synthetic demo data", xref="paper", yref="paper", x=1, y=1.0, xanchor="right",
+                       yanchor="bottom", showarrow=False, font=dict(size=12, color="#8A5300"), bgcolor="#FDF1DC",
+                       borderpad=4)
 
 
 def home_colours(order: list[str]) -> dict[str, str]:
@@ -31,9 +34,7 @@ def _base_layout(fig: go.Figure, height: int, synthetic: bool) -> go.Figure:
     fig.update_xaxes(showgrid=True, gridcolor=GRID, linecolor=BORDER, tickformat="%H:%M", zeroline=False)
     fig.update_yaxes(showgrid=True, gridcolor=GRID, linecolor=BORDER, zeroline=False)
     if synthetic:
-        fig.add_annotation(text="Synthetic demo data", xref="paper", yref="paper", x=1, y=1.0,
-                           xanchor="right", yanchor="bottom", showarrow=False,
-                           font=dict(size=12, color="#8A5300"), bgcolor="#FDF1DC", borderpad=4)
+        fig.add_annotation(**SYNTHETIC_BADGE)
     return fig
 
 

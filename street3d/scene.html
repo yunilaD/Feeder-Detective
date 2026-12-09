@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #0f1a24; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+  #wrap { position: relative; width: 100vw; height: 100vh; }
+  canvas { display: block; }
+  .glass { background: rgba(255,255,255,0.86); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+           border: 1px solid rgba(255,255,255,0.6); border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
+  #hud { position: absolute; top: 14px; left: 14px; padding: 12px 16px; min-width: 260px; color: #1f1f1f; }
+  #hud .title { font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #5f5e5a; text-transform: uppercase; }
+  #hud .clock { font-size: 34px; font-weight: 700; line-height: 1.1; margin-top: 2px; }
+  #hud .date { font-size: 13px; color: #5f5e5a; }
+  #hud .row { display: flex; gap: 10px; margin-top: 10px; }
+  .stat { flex: 1; background: #f4f3ef; border-radius: 10px; padding: 6px 10px; }
+  .stat .k { font-size: 11px; color: #6b6b6b; }
+  .stat .v { font-size: 18px; font-weight: 700; }
+  #badge { position: absolute; top: 14px; right: 14px; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #633806; background: rgba(250,238,218,0.95); border-radius: 999px; display: none; }
+  #legend { position: absolute; right: 14px; bottom: 74px; padding: 10px 14px; font-size: 12px; color: #1f1f1f; }
+  #legend div { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  #controls { position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; color: #1f1f1f; }
+  #controls button, #controls select { font: inherit; font-size: 13px; border: 1px solid #d3d1c7; background: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  #controls button.primary { background: #378ADD; border-color: #378ADD; color: #fff; font-weight: 600; min-width: 74px; }
+  #controls input[type=range] { flex: 1; accent-color: #378ADD; }
+  #tip { position: absolute; pointer-events: none; padding: 10px 12px; font-size: 12.5px; color: #1f1f1f; display: none; min-width: 170px; }
+  #tip b { font-size: 14px; }
+  #tip .st { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; }
+  #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #fff; font-size: 14px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud" class="glass">
+    <div class="title">Street digital twin</div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="date" id="date"></div>
+    <div class="row">
+      <div class="stat"><div class="k">Exporting</div><div class="v" id="sExport">0 kW</div></div>
+      <div class="stat"><div class="k">Highest voltage</div><div class="v" id="sVmax">-</div></div>
+      <div class="stat"><div class="k">Switched off</div><div class="v" id="sOff">0</div></div>
+    </div>
+  </div>
+  <div id="badge">Synthetic demo data</div>
+  <div id="legend" class="glass">
+    <div><span class="sw" style="background:#1D9E75"></span>Inverter running</div>
+    <div><span class="sw" style="background:#E24B4A"></span>Inverter switched off</div>
+    <div><span class="sw" style="background:#EF9F27"></span>Settings likely too strict</div>
+    <div><span class="sw" style="background:rgba(226,75,74,0.35);border:1px solid #E24B4A"></span><span id="limitLegend">Legal voltage limit</span></div>
+    <div><span class="sw" style="background:linear-gradient(90deg,#378ADD,#1D9E75,#EF9F27,#E24B4A)"></span>Column height and colour = voltage</div>
+  </div>
+  <div id="controls" class="glass">
+    <button id="play" class="primary">Pause</button>
+    <select id="day"></select>
+    <input id="slider" type="range" min="0" max="100" step="0.01" value="0">
+    <select id="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+    <button data-cam="overview">Overview</button>
+    <button data-cam="street">Street view</button>
+    <button data-cam="top">Top</button>
+  </div>
+  <div id="tip" class="glass"></div>
+  <div id="err"></div>
+</div>
+<script>/*__THREE__*/</script>
+<script>
+(function () {
+const DATA = /*__PAYLOAD__*/;
+const C = { teal: 0x1D9E75, red: 0xE24B4A, amber: 0xEF9F27, blue: 0x378ADD, grey: 0x888780 };
+
+if (!window.THREE) { const e = document.getElementById('err'); e.style.display = 'flex'; e.textContent = '3D engine failed to load.'; return; }
+if (!DATA || !DATA.days || !DATA.days.length) { const e = document.getElementById('err'); e.style.display = 'flex'; e.textContent = 'No street data yet. Load homes and readings first.'; return; }
+if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+if (DATA.synthetic) document.getElementById('badge').style.display = 'block';
+document.getElementById('limitLegend').textContent = 'Legal limit ' + DATA.limit + ' V (glass sheet)';
+
+// ------------------------------------------------------------ renderer and scene
+const wrap = document.getElementById('wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xcfe3f2, 110, 230);
+const camera = new THREE.PerspectiveCamera(42, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+
+const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 0.55);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xfff2d6, 1.0);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+const sc = sunLight.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 220;
+scene.add(sunLight); scene.add(sunLight.target);
+
+// ------------------------------------------------------------ layout
+const homes = DATA.homes.slice().sort((a, b) => a.position - b.position);
+const N = homes.length;
+const SPACING = 9;
+const X0 = -((N - 1) * SPACING) / 2 + 4;
+const POLE_Z = -3.2, POLE_H = 7.5;
+const xOf = i => X0 + i * SPACING;
+const TX = X0 - 11;
+const VBASE = DATA.nominal - 5;
+const VSCALE = 0.42;
+const hOf = v => Math.max(0.15, (v - VBASE) * VSCALE);
+const LIMIT_Y = hOf(DATA.limit);
+const streetLen = (N - 1) * SPACING + 34;
+const midX = (TX + xOf(N - 1)) / 2;
+
+// ground, road, lawns
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x7fa860, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(streetLen + 30, 6), new THREE.MeshStandardMaterial({ color: 0x4b4f55, roughness: 0.95 }));
+road.rotation.x = -Math.PI / 2; road.position.set(midX, 0.02, 2.5); road.receiveShadow = true; scene.add(road);
+for (let x = midX - (streetLen + 30) / 2 + 2; x < midX + (streetLen + 30) / 2; x += 5) {
+  const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.18), new THREE.MeshBasicMaterial({ color: 0xf1efe8 }));
+  dash.rotation.x = -Math.PI / 2; dash.position.set(x, 0.03, 2.5); scene.add(dash);
+}
+const pavement = new THREE.Mesh(new THREE.PlaneGeometry(streetLen + 30, 2), new THREE.MeshStandardMaterial({ color: 0xc9c6bb, roughness: 1 }));
+pavement.rotation.x = -Math.PI / 2; pavement.position.set(midX, 0.025, -1.2); pavement.receiveShadow = true; scene.add(pavement);
+
+// ------------------------------------------------------------ text sprites
+function makeLabel(text, opts) {
+  opts = opts || {};
+  const fs = opts.size || 44, pad = 18;
+  const cv = document.createElement('canvas'); const ctx = cv.getContext('2d');
+  ctx.font = '600 ' + fs + 'px Inter, Segoe UI, sans-serif';
+  const w = Math.ceil(ctx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
+  cv.width = w; cv.height = h;
+  ctx.font = '600 ' + fs + 'px Inter, Segoe UI, sans-serif';
+  ctx.fillStyle = opts.bg || 'rgba(255,255,255,0.92)';
+  const r = h / 2; ctx.beginPath(); ctx.moveTo(r, 0); ctx.lineTo(w - r, 0); ctx.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(r, h); ctx.arc(r, r, r, Math.PI / 2, -Math.PI / 2); ctx.fill();
+  ctx.fillStyle = opts.color || '#1f1f1f'; ctx.textBaseline = 'middle'; ctx.fillText(text, pad, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: opts.depthTest !== false, transparent: true }));
+  const scale = opts.scale || 0.03; sp.scale.set(w * scale, h * scale, 1);
+  sp.userData.redraw = (t, bg, color) => {
+    ctx.clearRect(0, 0, w, h); ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(r, 0); ctx.lineTo(w - r, 0); ctx.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(r, h); ctx.arc(r, r, r, Math.PI / 2, -Math.PI / 2); ctx.fill();
+    ctx.fillStyle = color; ctx.font = '600 ' + fs + 'px Inter, Segoe UI, sans-serif'; ctx.fillText(t, pad, h / 2 + 2); tex.needsUpdate = true;
+  };
+  return sp;
+}
+
+// ------------------------------------------------------------ transformer
+const tx = new THREE.Group();
+const pad = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.4, 4.5), new THREE.MeshStandardMaterial({ color: 0xbdbab0 }));
+pad.position.y = 0.2; pad.receiveShadow = true; tx.add(pad);
+const tbody = new THREE.Mesh(new THREE.BoxGeometry(3, 3.2, 2.6), new THREE.MeshStandardMaterial({ color: 0x6f7c86, metalness: 0.4, roughness: 0.5 }));
+tbody.position.y = 2; tbody.castShadow = true; tx.add(tbody);
+for (let k = -1; k <= 1; k++) {
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 2.2), new THREE.MeshStandardMaterial({ color: 0x5b6670, metalness: 0.4 }));
+  fin.position.set(k * 0.6, 2, 1.45); tx.add(fin);
+}
+for (let k = -1; k <= 1; k++) {
+  const bush = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0xc8c2b4 }));
+  bush.position.set(k * 0.9, 4.05, 0); tx.add(bush);
+}
+tx.position.set(TX, 0, POLE_Z - 2.4); scene.add(tx);
+const txLabel = makeLabel('Transformer', { size: 40 }); txLabel.position.set(TX - 1, 8.2, POLE_Z - 2.4); scene.add(txLabel);
+
+// ------------------------------------------------------------ poles, cable, houses, pillars
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.9 });
+function addPole(x) {
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, POLE_H, 10), poleMat);
+  p.position.set(x, POLE_H / 2, POLE_Z); p.castShadow = true; scene.add(p);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.6), poleMat);
+  arm.position.set(x, POLE_H - 0.35, POLE_Z); scene.add(arm);
+}
+const poleXs = [TX + 3];
+homes.forEach((h, i) => poleXs.push(xOf(i)));
+poleXs.forEach(addPole);
+
+const segs = [];
+for (let i = 0; i < poleXs.length - 1; i++) {
+  const a = new THREE.Vector3(poleXs[i], POLE_H - 0.35, POLE_Z), b = new THREE.Vector3(poleXs[i + 1], POLE_H - 0.35, POLE_Z);
+  const mid = a.clone().lerp(b, 0.5); mid.y -= 0.55;
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+  const mat = new THREE.MeshStandardMaterial({ color: C.teal, emissive: C.teal, emissiveIntensity: 0.35, roughness: 0.4 });
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.09, 8, false), mat);
+  scene.add(m); segs.push({ curve, mat });
+}
+const feed = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(TX, 3.6, POLE_Z - 2.4), new THREE.Vector3(TX + 3, POLE_H - 0.35, POLE_Z)), 4, 0.08, 6, false), new THREE.MeshStandardMaterial({ color: 0x444444 }));
+scene.add(feed);
+
+const houseObjs = [];
+const wallColors = [0xf4efe6, 0xeae2d3, 0xf2e8dc, 0xe6ecef, 0xefe6e0, 0xe9efe4];
+homes.forEach((h, i) => {
+  const g = new THREE.Group();
+  const x = xOf(i), z = -9.2;
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.2, 4.6), new THREE.MeshStandardMaterial({ color: wallColors[i % wallColors.length], roughness: 0.85 }));
+  walls.position.y = 1.6; walls.castShadow = true; walls.receiveShadow = true; g.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.3, 2.3, 4), new THREE.MeshStandardMaterial({ color: 0xa4553a, roughness: 0.8 }));
+  roof.position.y = 4.35; roof.rotation.y = Math.PI / 4; roof.scale.set(1.12, 1, 0.98); roof.castShadow = true; g.add(roof);
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x9fc4e0, emissive: 0x000000, roughness: 0.2, metalness: 0.1 });
+  [-1.3, 1.3].forEach(wx => { const w = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.06), winMat); w.position.set(wx, 1.9, 2.33); g.add(w); });
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.06), new THREE.MeshStandardMaterial({ color: 0x6b4a33 })); door.position.set(0, 0.8, 2.33); g.add(door);
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x1b2f5a, emissive: 0x2a63c9, emissiveIntensity: 0.0, metalness: 0.6, roughness: 0.25 });
+  const panels = new THREE.Group();
+  const cols = Math.max(2, Math.min(4, Math.round(h.capacity_kw / 1.5)));
+  for (let c = 0; c < cols; c++) {
+    const pn = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 1.5), panelMat);
+    pn.position.set((c - (cols - 1) / 2) * 1.02, 0, 0); pn.castShadow = true; panels.add(pn);
+  }
+  panels.position.set(0, 4.35, 1.05); panels.rotation.x = 0.72; g.add(panels);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(4.0, 4.5, 48), new THREE.MeshBasicMaterial({ color: C.teal, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  const drop = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0, 3.0, 2.3), new THREE.Vector3(0, POLE_H - 0.5, POLE_Z - z)), 4, 0.04, 6, false), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+  g.add(drop);
+  g.position.set(x, 0, z); scene.add(g);
+
+  const pillarMat = new THREE.MeshStandardMaterial({ color: C.blue, emissive: C.blue, emissiveIntensity: 0.25, transparent: true, opacity: 0.93, roughness: 0.3 });
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1, 28), pillarMat);
+  pillar.position.set(x + 3.6, 0.5, POLE_Z - 2.6); pillar.castShadow = true; scene.add(pillar);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 20, 14), pillarMat); scene.add(cap);
+
+  const label = makeLabel(h.id + ' · ' + h.capacity_kw + ' kW', { size: 40, scale: 0.026 });
+  label.position.set(x - 1.4, 0.9, z + 3.6); scene.add(label);
+  const vlabel = makeLabel('--- V', { size: 36, scale: 0.028 });
+  scene.add(vlabel);
+  const off = makeLabel('OFF', { size: 40, bg: 'rgba(226,75,74,0.95)', color: '#ffffff', depthTest: false });
+  off.position.set(x, 7.3, z); off.visible = false; scene.add(off);
+  houseObjs.push({ h, g, walls, winMat, panelMat, ring, pillar, pillarMat, cap, vlabel, off, x, z });
+});
+
+// legal limit glass sheet
+const sheetW = (N - 1) * SPACING + 10;
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(sheetW, 7), new THREE.MeshStandardMaterial({ color: C.red, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, emissive: C.red, emissiveIntensity: 0.25 }));
+sheet.rotation.x = -Math.PI / 2; sheet.position.set(xOf(0) + (N - 1) * SPACING / 2 + 3.6, LIMIT_Y, POLE_Z - 2.6); scene.add(sheet);
+const sheetEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(sheetW, 7)), new THREE.LineBasicMaterial({ color: C.red }));
+sheetEdge.rotation.x = -Math.PI / 2; sheetEdge.position.copy(sheet.position); scene.add(sheetEdge);
+const limLabel = makeLabel('Legal limit ' + DATA.limit + ' V', { size: 38, bg: 'rgba(226,75,74,0.92)', color: '#fff' });
+limLabel.position.set(sheet.position.x - sheetW / 2 - 0.5, LIMIT_Y + 0.9, POLE_Z - 2.6); scene.add(limLabel);
+
+// trees for depth
+function tree(x, z, s) {
+  const t = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.25 * s, 1.6 * s, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a33 }));
+  trunk.position.y = 0.8 * s; trunk.castShadow = true; t.add(trunk);
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3 * s, 1), new THREE.MeshStandardMaterial({ color: 0x4f7f3e, roughness: 1, flatShading: true }));
+  crown.position.y = 2.4 * s; crown.castShadow = true; t.add(crown);
+  t.position.set(x, 0, z); scene.add(t);
+}
+for (let i = 0; i < N + 2; i++) { tree(X0 - 6 + i * SPACING + 4.4, -15.5 - (i % 2) * 1.5, 1 + (i % 3) * 0.15); }
+for (let i = 0; i < N + 3; i++) { tree(X0 - 10 + i * SPACING, 8.5 + (i % 2) * 2, 0.9 + (i % 2) * 0.25); }
+
+// sun
+const sunBall = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
+scene.add(sunBall);
+
+// flowing power particles (homes push power back towards the transformer)
+const PCOUNT = 70;
+const pGeo = new THREE.SphereGeometry(0.16, 10, 8);
+const pMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+const particles = [];
+const totalLen = segs.length;
+for (let k = 0; k < PCOUNT; k++) { const m = new THREE.Mesh(pGeo, pMat); m.userData.u = Math.random() * totalLen; scene.add(m); particles.push(m); }
+
+// ------------------------------------------------------------ data access
+const daySel = document.getElementById('day');
+DATA.days.forEach((d, i) => { const o = document.createElement('option'); o.value = i; o.textContent = d.date; daySel.appendChild(o); });
+let dayIdx = Math.max(0, Math.min(DATA.days.length - 1, DATA.start_day || 0));
+daySel.value = dayIdx;
+let t = 0;
+const slider = document.getElementById('slider');
+function day() { return DATA.days[dayIdx]; }
+function nSlots() { return day().times.length; }
+function val(series, id, i) { const a = series[id]; if (!a) return null; const v = a[Math.max(0, Math.min(a.length - 1, i))]; return v === undefined ? null : v; }
+function lerpVal(series, id, f) {
+  const i0 = Math.floor(f), i1 = Math.min(nSlots() - 1, i0 + 1), w = f - i0;
+  const a = val(series, id, i0), b = val(series, id, i1);
+  if (a === null) return b; if (b === null) return a; return a + (b - a) * w;
+}
+function hourOf(i) { const s = day().times[Math.max(0, Math.min(nSlots() - 1, i))]; const p = s.split(':'); return (+p[0]) + (+p[1]) / 60; }
+function startIndex() {
+  const d = day(); let first = -1;
+  for (const id in d.off) { const k = d.off[id].indexOf(true); if (k >= 0 && (first < 0 || k < first)) first = k; }
+  if (first >= 0) return Math.max(0, first - 18);
+  const nine = d.times.findIndex(s => s >= '09:00'); return nine >= 0 ? nine : 0;
+}
+
+const colTeal = new THREE.Color(C.teal), colAmber = new THREE.Color(C.amber), colRed = new THREE.Color(C.red), colBlue = new THREE.Color(C.blue);
+function voltColor(v) {
+  if (v === null) return new THREE.Color(C.grey);
+  const lo = DATA.nominal + 2, mid = DATA.limit - 2.5;
+  if (v <= lo) return colBlue.clone();
+  if (v <= mid) return colBlue.clone().lerpHSL(colAmber, (v - lo) / (mid - lo));
+  if (v <= DATA.limit) return colAmber.clone().lerpHSL(colRed, (v - mid) / (DATA.limit - mid));
+  return colRed.clone();
+}
+
+// ------------------------------------------------------------ update per frame
+let lastLabelSlot = -1;
+function applyFrame(f) {
+  const i = Math.round(f), d = day();
+  const hr = hourOf(Math.floor(f)) + (f - Math.floor(f)) * (5 / 60);
+  const hh = Math.floor(hr), mm = Math.floor((hr - hh) * 60);
+  document.getElementById('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  document.getElementById('date').textContent = d.date + (DATA.synthetic ? '  ·  synthetic' : '');
+
+  // sun path and sky
+  const s = Math.max(0, Math.sin(Math.PI * (hr - 6) / 12));
+  const ang = Math.PI * (hr - 6) / 12;
+  sunBall.position.set(midX - Math.cos(ang) * 80, 6 + Math.sin(ang) * 55, -55);
+  sunLight.position.copy(sunBall.position); sunLight.target.position.set(midX, 0, -4);
+  sunLight.intensity = 0.25 + 1.05 * s; hemi.intensity = 0.35 + 0.35 * s;
+  const sky = new THREE.Color(0x24384d).lerp(new THREE.Color(0xa9d4f5), Math.min(1, s * 1.4));
+  scene.background = sky; scene.fog.color.copy(sky);
+
+  let exp = 0, vmax = null, vmaxId = '', offN = 0;
+  houseObjs.forEach((o, k) => {
+    const id = o.h.id;
+    const v = lerpVal(d.v, id, f), p = lerpVal(d.p, id, f);
+    const isOff = !!val(d.off, id, i);
+    if (p !== null) exp += Math.max(0, p);
+    if (v !== null && (vmax === null || v > vmax)) { vmax = v; vmaxId = id; }
+    if (isOff) offN++;
+    const hgt = v === null ? 0.15 : hOf(v);
+    o.pillar.scale.y = hgt; o.pillar.position.y = hgt / 2; o.cap.position.set(o.pillar.position.x, hgt, o.pillar.position.z);
+    const vc = voltColor(v); o.pillarMat.color.copy(vc); o.pillarMat.emissive.copy(vc); o.pillarMat.emissiveIntensity = v !== null && v > DATA.limit ? 0.75 : 0.25;
+    o.vlabel.position.set(o.pillar.position.x + 0.2, hgt + 1.5, o.pillar.position.z);
+    const frac = p === null ? 0 : Math.max(0, Math.min(1, p / (o.h.capacity_kw * 0.85)));
+    o.panelMat.emissiveIntensity = isOff ? 0 : 0.15 + 0.9 * frac;
+    o.panelMat.color.set(isOff ? 0x3a3f47 : 0x1b2f5a);
+    o.off.visible = isOff;
+    const ringCol = isOff ? C.red : (o.h.cause === 'settings_suspect' ? C.amber : C.teal);
+    o.ring.material.color.setHex(ringCol);
+    o.winMat.emissive.setHex(isOff ? 0x5a1010 : 0x000000);
+    const seg = segs[k];
+    if (seg) { seg.mat.color.copy(vc); seg.mat.emissive.copy(vc); seg.mat.emissiveIntensity = v !== null && v > DATA.limit ? 0.9 : 0.35; }
+    if (i !== lastLabelSlot) {
+      const over = v !== null && v > DATA.limit;
+      o.vlabel.userData.redraw(v === null ? 'no data' : v.toFixed(1) + ' V', over ? 'rgba(226,75,74,0.95)' : 'rgba(255,255,255,0.92)', over ? '#ffffff' : '#1f1f1f');
+    }
+  });
+  lastLabelSlot = i;
+  document.getElementById('sExport').textContent = exp.toFixed(1) + ' kW';
+  document.getElementById('sVmax').textContent = vmax === null ? '-' : vmax.toFixed(1) + ' V';
+  document.getElementById('sVmax').style.color = vmax !== null && vmax > DATA.limit ? '#E24B4A' : '#1f1f1f';
+  document.getElementById('sOff').textContent = offN === 0 ? '0' : offN + (offN === 1 ? ' home' : ' homes');
+  document.getElementById('sOff').style.color = offN ? '#E24B4A' : '#1f1f1f';
+  frameState.exp = exp;
+}
+const frameState = { exp: 0 };
+
+// ------------------------------------------------------------ camera controls (orbit + presets)
+const target = new THREE.Vector3(midX - 1, 3, -5);
+let rad = 54, theta = -0.5, phi = 1.05, swayT = 0;
+let goal = null;
+const CAMS = {
+  overview: { rad: 54, theta: -0.5, phi: 1.05, target: [midX - 1, 3, -5] },
+  street:   { rad: 42, theta: -0.78, phi: 1.24, target: [xOf(N - 1) - 9, 4, -6] },
+  top:      { rad: 72, theta: 0.0, phi: 0.12, target: [midX + 2, 0, -4] }
+};
+function placeCamera() {
+  camera.position.set(target.x + rad * Math.sin(phi) * Math.sin(theta), target.y + rad * Math.cos(phi), target.z + rad * Math.sin(phi) * Math.cos(theta));
+  camera.lookAt(target);
+}
+let dragging = false, px = 0, py = 0, autoRot = true;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; px = e.clientX; py = e.clientY; autoRot = false; goal = null; });
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointermove', e => {
+  if (dragging) { theta -= (e.clientX - px) * 0.006; phi = Math.max(0.1, Math.min(1.45, phi - (e.clientY - py) * 0.005)); px = e.clientX; py = e.clientY; }
+  hover(e);
+});
+renderer.domElement.addEventListener('wheel', e => { e.preventDefault(); rad = Math.max(14, Math.min(130, rad * (1 + Math.sign(e.deltaY) * 0.08))); autoRot = false; goal = null; }, { passive: false });
+document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { goal = CAMS[b.dataset.cam]; autoRot = false; }));
+
+// ------------------------------------------------------------ hover tooltip
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = document.getElementById('tip');
+// home IDs are typed by users: escape them before they go into innerHTML
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+function hover(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - r.left) / r.width) * 2 - 1; mouse.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(houseObjs.map(o => o.g), true);
+  if (!hits.length) { tip.style.display = 'none'; return; }
+  let obj = hits[0].object; while (obj.parent && !houseObjs.find(o => o.g === obj)) obj = obj.parent;
+  const o = houseObjs.find(x => x.g === obj); if (!o) { tip.style.display = 'none'; return; }
+  const i = Math.round(t), d = day(), id = o.h.id;
+  const v = val(d.v, id, i), p = val(d.p, id, i), off = !!val(d.off, id, i);
+  const cause = o.h.cause === 'street_overvoltage' ? 'Likely street voltage problem' : o.h.cause === 'settings_suspect' ? 'Likely settings too strict' : '';
+  tip.innerHTML = '<b>' + esc(id) + '</b> &nbsp;position ' + o.h.position + ' · ' + o.h.capacity_kw + ' kW<br>' +
+    'Voltage: <b>' + (v === null ? 'no data' : v.toFixed(1) + ' V') + '</b><br>Output: <b>' + (p === null ? 'no data' : p.toFixed(2) + ' kW') + '</b><br>' +
+    '<span class="st" style="background:' + (off ? '#E24B4A' : '#1D9E75') + '">' + (off ? 'SWITCHED OFF' : 'RUNNING') + '</span>' +
+    (cause ? '<div style="margin-top:6px;color:#854F0B;font-weight:600">' + cause + '</div>' : '');
+  tip.style.display = 'block';
+  tip.style.left = Math.min(r.width - 200, e.clientX - r.left + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - r.top - 10) + 'px';
+}
+
+// ------------------------------------------------------------ playback
+let playing = DATA.autoplay !== false;
+const playBtn = document.getElementById('play');
+function setPlaying(pl) { playing = pl; playBtn.textContent = pl ? 'Pause' : 'Play'; }
+setPlaying(playing);
+playBtn.addEventListener('click', () => { if (!playing && t >= nSlots() - 1.01) t = 0; setPlaying(!playing); });
+function resetDay() { t = DATA.start_index != null && dayIdx === (DATA.start_day || 0) ? DATA.start_index : startIndex(); slider.max = nSlots() - 1; slider.value = t; lastLabelSlot = -1; }
+daySel.addEventListener('change', () => { dayIdx = +daySel.value; resetDay(); });
+slider.addEventListener('input', () => { t = +slider.value; lastLabelSlot = -1; });
+resetDay();
+
+function resize() { renderer.setSize(wrap.clientWidth, wrap.clientHeight); camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', resize);
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing) {
+    t += dt * 4 * (+document.getElementById('speed').value);
+    if (t >= nSlots() - 1) { t = nSlots() - 1; setPlaying(false); }
+    slider.value = t;
+  }
+  if (goal) {
+    rad += (goal.rad - rad) * 0.08; theta += (goal.theta - theta) * 0.08; phi += (goal.phi - phi) * 0.08;
+    target.x += (goal.target[0] - target.x) * 0.08; target.y += (goal.target[1] - target.y) * 0.08; target.z += (goal.target[2] - target.z) * 0.08;
+    if (Math.abs(goal.rad - rad) < 0.05 && Math.abs(goal.theta - theta) < 0.002) goal = null;
+  } else if (autoRot) { swayT += dt; theta = -0.5 + 0.22 * Math.sin(swayT * 0.12); }
+  placeCamera();
+  applyFrame(t);
+  const speedFlow = Math.min(1, frameState.exp / Math.max(1, homes.reduce((a, h) => a + h.capacity_kw, 0) * 0.6));
+  particles.forEach(m => {
+    m.visible = speedFlow > 0.03;
+    m.userData.u -= dt * (0.4 + 2.4 * speedFlow);
+    if (m.userData.u < 0) m.userData.u += totalLen;
+    const si = Math.min(totalLen - 1, Math.floor(m.userData.u)); const pt = segs[si].curve.getPoint(m.userData.u - si);
+    m.position.copy(pt);
+  });
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+placeCamera();
+requestAnimationFrame(loop);
+window.__street3dReady = true;
+})();
+</script>
+</body>
+</html>

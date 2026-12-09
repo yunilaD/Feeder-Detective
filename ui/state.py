@@ -28,6 +28,8 @@ def _defaults() -> dict:
         "step": "Street",
         "street": None,        # {"meta": dict, "readings": DataFrame, "alarms": DataFrame}
         "street_rev": 0,       # bumps when a new street is loaded; used in widget keys
+        "data_rev": 0,         # bumps when readings are added; part of the timeline key
+        "tl_cache": None,      # (key, timeline): built once per data change, reused by every step
         "files": {},           # home -> {file name -> {"bytes", "type"}}
         "uploader_rev": {},    # home -> int, bumps to empty a file uploader
         "extractions": {},     # home -> {file name -> record from ui.uploads.read_file}
@@ -139,13 +141,20 @@ def _timeline_cached(readings: pd.DataFrame, homes_json: str) -> pd.DataFrame:
 
 
 def timeline() -> pd.DataFrame:
-    """The shared 5-minute timeline for the current street (cached on the input data)."""
+    """The shared 5-minute timeline for the current street. Built once per change to the readings
+    or the homes and kept in session state, so every step and the 3D views reuse the same frame."""
     s = street()
     if s is None:
         return build_timeline(empty_readings(), {})
     home_list = s["meta"].get("homes") or []
     homes_json = json.dumps(home_list, sort_keys=True, default=str)
-    return _timeline_cached(only_included(s["readings"], home_list), homes_json)
+    key = (rev(), st.session_state.get("data_rev", 0), homes_json)
+    cached = st.session_state.get("tl_cache")
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    tl = _timeline_cached(only_included(s["readings"], home_list), homes_json)
+    st.session_state.tl_cache = (key, tl)
+    return tl
 
 
 def alarms() -> pd.DataFrame:
@@ -280,6 +289,7 @@ def add_to_timeline(readings: pd.DataFrame, alarms: pd.DataFrame | None) -> None
         new_alarms = normalise_alarms(pd.concat([s["alarms"], alarms], ignore_index=True))
         new_alarms = new_alarms.drop_duplicates(subset=["home", "timestamp", "message"]).reset_index(drop=True)
     st.session_state.street = {**s, "readings": new_readings, "alarms": new_alarms}
+    st.session_state.data_rev = st.session_state.get("data_rev", 0) + 1
     clear_results()
 
 

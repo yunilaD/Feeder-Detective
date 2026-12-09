@@ -98,6 +98,50 @@ def test_full_offline_flow(demo):
     assert "change the setting" not in text.lower()
 
 
+def test_timeline_shows_the_3d_twin_and_one_view_at_a_time(demo):
+    at = demo
+    _goto(at, "Timeline")
+    _ok(at)
+    assert len(at.get("iframe")) == 1, "the 3D street twin"
+    assert len(at.get("plotly_chart")) == 1, "only the 3D voltage landscape"
+    at.session_state["w_tl_view"] = "2D charts"
+    at.run()
+    _ok(at)
+    assert len(at.get("iframe")) == 1
+    assert len(at.get("plotly_chart")) == 2, "voltage and solar output charts"
+
+
+def test_timeline_survives_a_day_without_voltage(demo):
+    at = demo
+    s = at.session_state["street"]
+    at.session_state["street"] = {**s, "readings": s["readings"].assign(voltage_v=float("nan"))}
+    at.session_state["data_rev"] = at.session_state["data_rev"] + 1  # as add_to_timeline does
+    _goto(at, "Timeline")
+    _ok(at)
+    assert len(at.get("iframe")) == 1, "the 3D street still shows output and switch-offs"
+    assert any("No voltage readings" in str(i.value) for i in at.info)
+
+
+def test_investigate_shows_the_3d_twin_after_the_run(demo):
+    at = demo
+    _goto(at, "Investigate")
+    _ok(at)
+    assert len(at.get("iframe")) == 0, "2D diagram before the run"
+    at.button(key="ai-run").click().run()
+    _ok(at)
+    assert len(at.get("iframe")) == 1
+
+
+def test_timeline_is_built_once_and_reused_across_steps(demo):
+    at = demo
+    _goto(at, "Timeline")
+    first = at.session_state["tl_cache"][1]
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    _goto(at, "Reports")
+    assert at.session_state["tl_cache"][1] is first
+
+
 def test_withdrawn_consent_leaves_the_home_out_of_the_investigation(demo):
     at = demo
     _goto(at, "Upload")
