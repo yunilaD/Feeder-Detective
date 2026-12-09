@@ -134,6 +134,7 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
   .stDownloadButton button .stMarkdownEllipsis, .stDownloadButton button .stMarkdownEllipsis p {{
     white-space: normal; text-overflow: clip; text-align: center; line-height: 1.25; }}
   input, textarea, select, [data-baseweb="select"] div {{ font-size: 16px !important; }}
+  [data-testid="stButtonGroup"] button {{ min-height: 44px; }}
 
   /* Header: title, then the status pills under it */
   .fd-header {{ flex-direction: column; gap: 6px; }}

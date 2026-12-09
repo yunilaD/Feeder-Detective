@@ -198,3 +198,57 @@ def test_phone_street_diagram_is_compact(phone):
 
     fig = json.loads(phone.get("plotly_chart")[0].proto.spec)
     assert fig["layout"]["height"] <= 240
+
+
+# ------------------------------------------------------------------ step 2: upload
+def _consent_boxes(at: AppTest) -> list[str]:
+    return [cb.key for cb in at.checkbox if cb.key and cb.key.startswith("w_consent_")]
+
+
+def test_desktop_upload_shows_every_home(desktop):
+    _goto(desktop, "Upload")
+    _ok(desktop)
+    assert len(_consent_boxes(desktop)) == 6
+
+
+def test_phone_upload_shows_one_home_at_a_time(phone):
+    _goto(phone, "Upload")
+    _ok(phone)
+    rev = phone.session_state["street_rev"]
+    assert _consent_boxes(phone) == [f"w_consent_{rev}_H1"]
+    phone.segmented_control(key=f"w_up_home_{rev}").set_value("H3").run()
+    _ok(phone)
+    assert _consent_boxes(phone) == [f"w_consent_{rev}_H3"]
+    assert "ai-read-all" in {b.key for b in phone.button}, "Read all with Gemini stays"
+
+
+def test_tapping_the_selected_home_keeps_it_selected(phone):
+    _goto(phone, "Upload")
+    rev = phone.session_state["street_rev"]
+    picker = phone.segmented_control(key=f"w_up_home_{rev}")
+    picker.set_value("H3").run()
+    phone.segmented_control(key=f"w_up_home_{rev}").set_value(None).run()
+    _ok(phone)
+    assert phone.segmented_control(key=f"w_up_home_{rev}").value == "H3"
+
+
+def test_phone_upload_flow_reads_and_adds_screenshots(phone):
+    _goto(phone, "Upload")
+    rev = phone.session_state["street_rev"]
+    phone.segmented_control(key=f"w_up_home_{rev}").set_value("H3").run()
+    phone.button(key="demo-H3").click().run()
+    _ok(phone)
+    phone.button(key="ai-read-all").click().run()
+    _ok(phone)
+    recs = phone.session_state["extractions"]["H3"]
+    assert len(recs) == 2 and all(r["error"] is None for r in recs.values())
+    name = sorted(recs)[0]
+    phone.button(key=f"add_{rev}_H3_{name}").click().run()
+    _ok(phone)
+    assert phone.session_state["extractions"]["H3"][name]["added"]
+
+
+def test_uploader_takes_phone_gallery_images_and_csv():
+    from ui import pages
+
+    assert {"png", "jpg", "jpeg", "csv"} <= set(pages.UPLOAD_TYPES)

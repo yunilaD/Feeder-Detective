@@ -36,6 +36,8 @@ ALARM_COLS = {
 }
 READING_DTYPES = {"time": "object", "power_kw": "float64", "voltage_v": "float64", "estimated": "bool"}
 ALARM_DTYPES = {"time": "object", "message": "object", "code": "object"}
+# what the uploader accepts: phone gallery images (PNG, JPG), WebP screenshots and CSV exports
+UPLOAD_TYPES = ["png", "jpg", "jpeg", "webp", "csv"]
 
 
 def _rows_frame(rows: list[dict] | None, dtypes: dict[str, str]) -> pd.DataFrame:
@@ -193,7 +195,7 @@ def _home_card(h: dict) -> None:
         consent = st.checkbox("Owner gave consent", key=ck, on_change=_on_consent, args=(code,))
         left_out = "" if consent or not (n_read or n_alarm) else " (left out until consent is ticked)"
         st.caption(f"On the timeline now: {n_read} readings, {n_alarm} alarms{left_out}")
-        st.file_uploader("Screenshots (PNG, JPG) or CSV", type=["png", "jpg", "jpeg", "webp", "csv"],
+        st.file_uploader("Screenshots (PNG, JPG) or CSV", type=UPLOAD_TYPES,
                          accept_multiple_files=True, key=uploads.uploader_key(code), on_change=uploads.on_upload,
                          args=(code,), disabled=not consent)
         dk = f"w_date_{rev}_{code}"
@@ -290,10 +292,16 @@ def page_upload() -> None:
                      icon=":material/auto_awesome:", disabled=pending == 0):
             _read_all(consented)
 
-    cols = st.columns(3, gap="medium")
-    for i, h in enumerate(hs):
-        with cols[i % 3]:
-            _home_card(h)
+    if device.is_phone():
+        # one home at a time: pick it, then its card (consent, files, Read with Gemini) fills the screen
+        codes = [h["code"] for h in hs]
+        pick = c.choice("Home", codes, key=f"w_up_home_{state.rev()}")
+        _home_card(next(h for h in hs if h["code"] == pick))
+    else:
+        cols = st.columns(3, gap="medium")
+        for i, h in enumerate(hs):
+            with cols[i % 3]:
+                _home_card(h)
 
     ready = [(code, n, r) for code in consented for n, r in st.session_state.extractions.get(code, {}).items()
              if not r.get("error")]

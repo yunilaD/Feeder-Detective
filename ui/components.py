@@ -91,6 +91,22 @@ def step_nav(step: str) -> None:
                            disabled=_next_blocked(step))
 
 
+def _restore_choice(key: str) -> None:
+    """Tapping the selected option again would leave nothing selected: keep the last choice."""
+    if st.session_state.get(key) is None:
+        st.session_state[key] = st.session_state.get(f"_last_{key}")
+
+
+def choice(label: str, options: list[str], key: str, default: str | None = None, **kwargs) -> str:
+    """A horizontal segmented control that always has exactly one option selected."""
+    if st.session_state.get(key) not in options:
+        last = st.session_state.get(f"_last_{key}")
+        st.session_state[key] = last if last in options else default if default in options else options[0]
+    value = st.segmented_control(label, options, key=key, on_change=_restore_choice, args=(key,), **kwargs)
+    st.session_state[f"_last_{key}"] = value
+    return value
+
+
 # ------------------------------------------------------------------ small pieces
 def chips(codes: list[str]) -> str:
     return "".join(f'<span class="fd-chip">{escape(str(c))}</span>' for c in codes)
