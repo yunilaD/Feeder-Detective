@@ -32,15 +32,29 @@ def uploader_key(home: str) -> str:
     return f"w_upload_{state.rev()}_{home}_{n}"
 
 
+def stale_reads(old: dict, new: dict) -> set[str]:
+    """Names of files that were uploaded again with different contents."""
+    return {name for name, entry in new.items() if name in old and old[name]["bytes"] != entry["bytes"]}
+
+
+def _store_files(home: str, new: dict) -> None:
+    """Remember files for one home. A file uploaded again with new contents is read again."""
+    old = files(home)
+    stale = stale_reads(old, new)
+    st.session_state.files = {**st.session_state.files, home: {**old, **new}}
+    if stale:
+        kept = {n: r for n, r in st.session_state.extractions.get(home, {}).items() if n not in stale}
+        st.session_state.extractions = {**st.session_state.extractions, home: kept}
+
+
+@state.safe_callback("upload files")
 def on_upload(home: str) -> None:
     """File uploader callback: remember the files so they survive moving between steps."""
     picked = st.session_state.get(uploader_key(home)) or []
-    stored = dict(files(home))
-    for f in picked:
-        stored[f.name] = {"bytes": f.getvalue(), "type": f.type}
-    st.session_state.files = {**st.session_state.files, home: stored}
+    _store_files(home, {f.name: {"bytes": f.getvalue(), "type": f.type} for f in picked})
 
 
+@state.safe_callback("clear files")
 def clear_files(home: str) -> None:
     st.session_state.files = {k: v for k, v in st.session_state.files.items() if k != home}
     st.session_state.extractions = {k: v for k, v in st.session_state.extractions.items() if k != home}
@@ -55,12 +69,11 @@ def demo_screenshots(home: str) -> list[Path]:
     return sorted(p for p in folder.glob(f"{home}_*") if p.suffix.lower() in IMAGE_MIME)
 
 
+@state.safe_callback("add demo screenshots")
 def add_demo_screenshots(home: str) -> None:
     """Button callback: attach the synthetic demo screenshots for one home."""
-    stored = dict(files(home))
-    for p in demo_screenshots(home):
-        stored[p.name] = {"bytes": p.read_bytes(), "type": IMAGE_MIME[p.suffix.lower()]}
-    st.session_state.files = {**st.session_state.files, home: stored}
+    _store_files(home, {p.name: {"bytes": p.read_bytes(), "type": IMAGE_MIME[p.suffix.lower()]}
+                        for p in demo_screenshots(home)})
 
 
 # ------------------------------------------------------------------ reading
@@ -122,6 +135,21 @@ def pending_count(home: str) -> int:
 
 
 # ------------------------------------------------------------------ adding to the street
+def with_time(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop rows without a time, such as empty rows added in the review editor."""
+    if df.empty or "time" not in df.columns:
+        return df
+    t = df["time"].astype("string").str.strip()
+    return df[t.notna() & (t != "")]
+
+
+def _dated(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Drop rows whose time could not be read."""
+    if df is None or df.empty or "timestamp" not in df.columns:
+        return df
+    return df.dropna(subset=["timestamp"])
+
+
 def add_to_street(home: str, name: str, readings: pd.DataFrame, alarms: pd.DataFrame,
                   day: date | None) -> tuple[bool, str]:
     """Add reviewed rows from one file to the street. Returns (ok, message)."""
@@ -130,12 +158,16 @@ def add_to_street(home: str, name: str, readings: pd.DataFrame, alarms: pd.DataF
         if rec["kind"] == "csv":
             rd, al = readings.assign(home=home), None
         else:
-            fixed = {**rec["data"], "readings": readings.to_dict("records"), "alarms": alarms.to_dict("records")}
+            fixed = {**rec["data"], "readings": with_time(readings).to_dict("records"),
+                     "alarms": with_time(alarms).to_dict("records")}
             fallback = day.isoformat() if day else state.meta().get("date")
             if not (fixed.get("date") or fallback):
                 return False, "Pick the date shown in the data first."
             rd, al = screenshot_to_frames(fixed, home, fallback)
-            rd = rd.drop(columns="estimated", errors="ignore")
+            rd = _dated(rd.drop(columns="estimated", errors="ignore"))
+            al = _dated(al)
+        if rd.empty and (al is None or al.empty):
+            return False, "No rows with a readable time were found. Write times as HH:MM."
         state.add_to_timeline(rd, al)
     except Exception as exc:  # noqa: BLE001
         state.remember_error(f"add {name}", exc)

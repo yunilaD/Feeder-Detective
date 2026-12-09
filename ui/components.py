@@ -38,6 +38,7 @@ def header() -> None:
       <div class="fd-pills">{ai}{data}</div></div>""")
 
 
+@state.safe_callback("change step")
 def _on_nav() -> None:
     picked = st.session_state.get("w_step_nav")
     if picked in state.STEPS:

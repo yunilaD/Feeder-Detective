@@ -33,9 +33,19 @@ ALARM_COLS = {
     "message": st.column_config.TextColumn("Alarm"),
     "code": st.column_config.TextColumn("Code"),
 }
+READING_DTYPES = {"time": "object", "power_kw": "float64", "voltage_v": "float64", "estimated": "bool"}
+ALARM_DTYPES = {"time": "object", "message": "object", "code": "object"}
+
+
+def _rows_frame(rows: list[dict] | None, dtypes: dict[str, str]) -> pd.DataFrame:
+    """Rows for a review editor. An empty list still gets typed columns so rows can be added."""
+    if rows:
+        return pd.DataFrame(rows)
+    return pd.DataFrame({col: pd.Series(dtype=dtype) for col, dtype in dtypes.items()})
 
 
 # ------------------------------------------------------------------ sidebar and start
+@state.safe_callback("load real street")
 def _load_picked_real() -> None:
     state.load_real(st.session_state.get("w_real_pick"))
 
@@ -95,18 +105,38 @@ def _float_or_none(v):
     return None if v is None or pd.isna(v) else float(v)
 
 
-def _homes_from_editor(df: pd.DataFrame) -> list[dict]:
-    """Editor rows -> plain Python home dicts (rows without a code are ignored)."""
-    out = []
+def _home_from_row(r: dict, original: dict | None) -> dict:
+    """One editor row as a home dict. Fields the editor does not show are kept, and an empty cell
+    never adds a field the saved home did not have (so loading a street does not change it)."""
+    consent = r.get("consent")
+    consent = None if consent is None or pd.isna(consent) else bool(consent)
+    edited = {"code": r["code"], "position": _int_or_none(r.get("position")),
+              "capacity_kw": _float_or_none(r.get("capacity_kw")), "consent": consent}
+    if original is None:  # a new row: consent must be ticked on purpose
+        return {**edited, "consent": bool(consent)}
+    return {**original, **{k: v for k, v in edited.items() if v is not None or k in original}}
+
+
+def _homes_from_editor(df: pd.DataFrame, original: list[dict]) -> tuple[list[dict], list[str]]:
+    """Editor rows -> home dicts, plus codes used more than once (only the first such row is kept).
+    Rows without a code are ignored."""
+    saved: dict[str, dict] = {}
+    for h in original:
+        saved.setdefault(str(h.get("code")), h)
+    out: list[dict] = []
+    seen: set[str] = set()
+    dupes: list[str] = []
     for r in df.to_dict("records"):
         code = r.get("code")
         if code is None or (isinstance(code, float) and pd.isna(code)) or not str(code).strip():
             continue
-        consent = r.get("consent")
-        out.append({"code": str(code).strip(), "position": _int_or_none(r.get("position")),
-                    "capacity_kw": _float_or_none(r.get("capacity_kw")),
-                    "consent": bool(consent) if consent is not None and not pd.isna(consent) else False})
-    return out
+        code = str(code).strip()
+        if code in seen:
+            dupes += [] if code in dupes else [code]
+            continue
+        seen.add(code)
+        out.append(_home_from_row({**r, "code": code}, saved.get(code)))
+    return out, dupes
 
 
 def _homes_editor() -> None:
@@ -125,7 +155,11 @@ def _homes_editor() -> None:
                                                          help="System size in kW", format="%.1f"),
             "consent": st.column_config.CheckboxColumn("Consent", width=100),
         })
-    state.update_homes(_homes_from_editor(edited))
+    new_homes, dupes = _homes_from_editor(edited, state.meta().get("homes") or [])
+    if dupes:
+        st.warning(f"Each home needs its own ID. Extra rows using {', '.join(dupes)} are ignored until "
+                   "you give them a new ID.", icon=":material/warning:")
+    state.update_homes(new_homes)
 
 
 def page_street() -> None:
@@ -145,6 +179,10 @@ def page_street() -> None:
             st.info(f"Add at least {config.MIN_HOMES_FOR_COMPARISON} homes so neighbours can be compared.")
         else:
             st.caption(f"{n} homes. Position 1 is nearest the transformer. Tick consent before uploading data.")
+        left_out = state.left_out_homes()
+        if left_out:
+            st.info(f"Data from {', '.join(left_out)} is left out of the analysis: consent is not ticked "
+                    "or the home was removed from the list.", icon=":material/lock:")
     with right:
         st.markdown("#### Street diagram")
         with st.container(key="card-diagram"):
@@ -160,10 +198,12 @@ def page_street() -> None:
 
 
 # ------------------------------------------------------------------ step 2: upload
+@state.safe_callback("change consent")
 def _on_consent(code: str) -> None:
     state.set_consent(code, bool(st.session_state.get(f"w_consent_{state.rev()}_{code}")))
 
 
+@state.safe_callback("change date")
 def _on_date(code: str) -> None:
     st.session_state.dates = {**st.session_state.dates, code: st.session_state.get(f"w_date_{state.rev()}_{code}")}
 
@@ -199,7 +239,8 @@ def _home_card(h: dict) -> None:
         if ck not in st.session_state:
             st.session_state[ck] = bool(h.get("consent"))
         consent = st.checkbox("Owner gave consent", key=ck, on_change=_on_consent, args=(code,))
-        st.caption(f"On the timeline now: {n_read} readings, {n_alarm} alarms")
+        left_out = "" if consent or not (n_read or n_alarm) else " (left out until consent is ticked)"
+        st.caption(f"On the timeline now: {n_read} readings, {n_alarm} alarms{left_out}")
         st.file_uploader("Screenshots (PNG, JPG) or CSV", type=["png", "jpg", "jpeg", "webp", "csv"],
                          accept_multiple_files=True, key=uploads.uploader_key(code), on_change=uploads.on_upload,
                          args=(code,), disabled=not consent)
@@ -270,9 +311,9 @@ def _review(code: str, name: str, rec: dict) -> None:
             if data.get("notes"):
                 info.info(data["notes"])
             info.caption("Check and correct the values before adding. Rows marked estimated were read off a chart.")
-            readings = info.data_editor(pd.DataFrame(data.get("readings") or []), num_rows="dynamic",
+            readings = info.data_editor(_rows_frame(data.get("readings"), READING_DTYPES), num_rows="dynamic",
                                         width="stretch", height=280, key=f"w_rd_{key}", column_config=READING_COLS)
-            alarms = info.data_editor(pd.DataFrame(data.get("alarms") or []), num_rows="dynamic",
+            alarms = info.data_editor(_rows_frame(data.get("alarms"), ALARM_DTYPES), num_rows="dynamic",
                                       width="stretch", key=f"w_al_{key}", column_config=ALARM_COLS)
         if st.button(f"Add to {code} timeline", key=f"add_{key}", type="primary", disabled=rec["added"],
                      icon=":material/playlist_add:"):
@@ -392,7 +433,7 @@ def _run(tl: pd.DataFrame) -> None:
         if not config.MOCK:
             write("Gemini is planning the investigation...")
         try:
-            res = run_investigation(tl, state.meta(), state.street()["alarms"], state.upper(), on_tool_call=on_call)
+            res = run_investigation(tl, state.meta(), state.alarms(), state.upper(), on_tool_call=on_call)
         except Exception as exc:  # noqa: BLE001
             state.remember_error("investigation", exc)
             box.update(label="The investigation could not finish", state="error")

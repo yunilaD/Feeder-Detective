@@ -4,9 +4,11 @@ Nothing here calls Gemini. Updates replace the street dict instead of editing it
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 from pathlib import Path
+from typing import Callable
 
 import pandas as pd
 import streamlit as st
@@ -83,6 +85,44 @@ def remember_error(where: str, exc: BaseException) -> None:
     st.session_state.last_error = f"{where}: {type(exc).__name__}: {exc}"
 
 
+def safe_callback(where: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Decorator for widget callbacks: an unexpected error becomes a friendly message on the next run."""
+    def wrap(fn: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(fn)
+        def run(*args, **kwargs) -> None:
+            try:
+                fn(*args, **kwargs)
+            except Exception as exc:  # noqa: BLE001 - shown as a friendly message
+                remember_error(where, exc)
+                flash("error", "That action did not work. Try again, or press Reset in the sidebar to start over.")
+        return run
+    return wrap
+
+
+# ------------------------------------------------------------------ consent
+def included_codes(home_list: list[dict]) -> set[str]:
+    """Homes whose data may be used: listed on the street, with consent not withdrawn.
+    A home with no consent recorded (older street.json files) is kept, as before."""
+    return {h.get("code") for h in home_list if h.get("consent") is None or bool(h.get("consent"))}
+
+
+def only_included(df: pd.DataFrame, home_list: list[dict]) -> pd.DataFrame:
+    """Rows of homes whose data may be used. Returns the same frame when nothing is left out,
+    so cached results and Gemini cache keys stay the same."""
+    if df.empty or "home" not in df.columns:
+        return df
+    keep = df["home"].isin(included_codes(home_list))
+    return df if keep.all() else df[keep].reset_index(drop=True)
+
+
+def left_out_homes() -> list[str]:
+    """Homes that have stored data which is not used (consent unticked or home removed)."""
+    s = street()
+    if s is None or s["readings"].empty:
+        return []
+    return sorted(set(s["readings"]["home"]) - included_codes(s["meta"].get("homes") or []))
+
+
 # ------------------------------------------------------------------ cached computations
 @st.cache_data(show_spinner=False)
 def _load_street_cached(folder: str, stamp: float) -> dict:  # noqa: ARG001 - stamp is part of the cache key
@@ -103,8 +143,17 @@ def timeline() -> pd.DataFrame:
     s = street()
     if s is None:
         return build_timeline(empty_readings(), {})
-    homes_json = json.dumps(s["meta"].get("homes") or [], sort_keys=True, default=str)
-    return _timeline_cached(s["readings"], homes_json)
+    home_list = s["meta"].get("homes") or []
+    homes_json = json.dumps(home_list, sort_keys=True, default=str)
+    return _timeline_cached(only_included(s["readings"], home_list), homes_json)
+
+
+def alarms() -> pd.DataFrame:
+    """Alarms of the homes whose data may be used."""
+    s = street()
+    if s is None:
+        return empty_alarms()
+    return only_included(s["alarms"], s["meta"].get("homes") or [])
 
 
 @st.cache_data(show_spinner=False)
@@ -180,11 +229,13 @@ def load_real(name: str) -> None:
         flash("error", f"The street folder '{name}' could not be loaded. Check street.json and the CSV files.")
 
 
+@safe_callback("start an empty street")
 def new_empty_street() -> None:
     set_street({"meta": {"street_name": "New street", "synthetic": False, "date": None, "homes": []},
                 "readings": empty_readings(), "alarms": empty_alarms()})
 
 
+@safe_callback("reset")
 def reset_all() -> None:
     """Back to the start screen. Keeps the voltage limit setting."""
     keep_upper = upper()

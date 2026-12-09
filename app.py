@@ -15,13 +15,13 @@ st.set_page_config(page_title="Feeder Detective", page_icon=":material/manage_se
                    initial_sidebar_state="expanded")
 inject_css()
 state.init_state()
-pages.sidebar()
-components.header()
+components.guarded("sidebar", pages.sidebar)
+components.guarded("header", components.header)
 components.show_flash()
 
 if state.street() is None:
     components.guarded("start", pages.landing)
 else:
-    components.stepper()
+    components.guarded("stepper", components.stepper)
     step = st.session_state.step
     components.guarded(step, pages.PAGES.get(step, pages.page_street))

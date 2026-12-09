@@ -98,6 +98,33 @@ def test_full_offline_flow(demo):
     assert "change the setting" not in text.lower()
 
 
+def test_withdrawn_consent_leaves_the_home_out_of_the_investigation(demo):
+    at = demo
+    _goto(at, "Upload")
+    at.checkbox(key=f"w_consent_{at.session_state['street_rev']}_H3").uncheck().run()
+    _ok(at)
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    _ok(at)
+    res = at.session_state["result"]
+    assert all(t["home"] != "H3" for t in res["trips"])
+    assert {f["home"]: f["cause"] for f in res["findings"]}.get("H3") != "inverter_settings"
+    for step in ("Street", "Timeline", "Reports"):
+        _goto(at, step)
+        _ok(at)
+
+
+def test_visiting_the_street_step_keeps_homes_and_results(demo):
+    at = demo
+    before = [dict(h) for h in at.session_state["street"]["meta"]["homes"]]
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    _goto(at, "Street")
+    _ok(at)
+    assert at.session_state["street"]["meta"]["homes"] == before
+    assert at.session_state["result"] is not None, "an unchanged editor must not clear the investigation"
+
+
 def test_changing_the_limit_clears_old_results(demo):
     at = demo
     _goto(at, "Investigate")
