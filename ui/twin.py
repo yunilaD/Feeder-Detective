@@ -59,7 +59,9 @@ def landscape(tl: pd.DataFrame, homes: list[dict], day: str, limit: float, synth
         # a slightly wider, lower camera than street3d's default keeps every axis title inside the frame
         fig.update_layout(font=FONT, scene_camera=LANDSCAPE_CAMERA)
     if synthetic:
-        fig.add_annotation(**SYNTHETIC_BADGE)
+        # the compact title has a second line under it: the badge goes to the bottom-left corner instead
+        corner = dict(x=0, xanchor="left", y=0, yanchor="bottom") if compact else {}
+        fig.add_annotation(**{**SYNTHETIC_BADGE, **corner})
     return fig
 
 

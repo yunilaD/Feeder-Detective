@@ -68,7 +68,8 @@ def test_compact_landscape_keeps_the_phone_camera_and_height(demo_street):
     phone = twin.landscape(tl, homes, day, 243.8, synthetic=True, compact=True)
     assert phone.layout.height == 430
     assert phone.layout.scene.camera.eye.x != wide.layout.scene.camera.eye.x
-    assert any(a.text == "Synthetic demo data" for a in phone.layout.annotations)
+    badge = next(a for a in phone.layout.annotations if a.text == "Synthetic demo data")
+    assert (badge.x, badge.y) == (0, 0), "clear of the two-line compact title"
 
 
 def test_landscape_is_none_when_the_day_has_no_voltage(demo_street):

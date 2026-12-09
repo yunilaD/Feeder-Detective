@@ -14,7 +14,8 @@ from feeder.reports import LANGS, distributor_report, findings_table, homeowner_
 from ui import charts, components as c, device, home_cards, start, state, twin, uploads
 
 CAUSE_ORDER = ("street_voltage", "inverter_settings", "insufficient_evidence")
-TIMELINE_VIEWS = ("3D voltage landscape", "2D charts")
+TIMELINE_VIEWS = ("3D landscape", "2D charts")
+TWIN_HEIGHT = 560  # the 3D street on Steps 3 and 4, phones and desktop
 NOTE_SOURCE = {
     "template": "Written from the English template",
     "gemini": "Translated by Gemini (live)",
@@ -312,24 +313,12 @@ def page_upload() -> None:
 
 
 # ------------------------------------------------------------------ step 3: timeline
-def _keep_view() -> None:
-    """Clicking the selected view again would leave nothing selected: keep the first view instead."""
-    if st.session_state.get("w_tl_view") is None:
-        st.session_state.w_tl_view = TIMELINE_VIEWS[0]
-
-
 def _order(tl: pd.DataFrame) -> list[str]:
     order = [h["code"] for h in state.homes()]
     return order + sorted(h for h in tl["home"].unique() if h not in order)
 
 
-def page_timeline() -> None:
-    state.mark_visited("Timeline")
-    tl = state.timeline()
-    if tl.empty:
-        st.info("No readings yet. Add data in Step 2.")
-        return
-    limit = state.upper()
+def _timeline_metrics(tl: pd.DataFrame, limit: float) -> None:
     m = state.cached_metrics(tl, limit)
     peak = m["peak_voltage_v"]
     c.metric_cards([
@@ -340,46 +329,67 @@ def page_timeline() -> None:
         ("Highest voltage seen", f"{peak:.1f} V" if peak else "None", f"at {m['peak_home']}" if peak else "",
          "red" if peak and peak > limit else "teal"),
     ])
-    synthetic = state.is_synthetic()
-    with st.container(key="card-twin"):
-        twin.street_twin(height=660)
-    st.caption(f"Press Play to replay the day. Columns that break the red glass sheet are above the "
-               f"{limit:.1f} V legal limit. Hover a house for details.")
 
-    days = sorted(tl["timestamp"].dt.date.unique())
-    st.session_state.setdefault("w_tl_view", TIMELINE_VIEWS[0])
-    view_col, day_col = st.columns([2, 1], vertical_alignment="bottom")
-    view = view_col.segmented_control("View", TIMELINE_VIEWS, key="w_tl_view",
-                                      on_change=_keep_view) or TIMELINE_VIEWS[0]
-    day = day_col.selectbox("Day", days, format_func=lambda d: d.strftime("%A %d %B %Y"),
-                            key=f"w_day_{state.rev()}", disabled=len(days) == 1)
-    if view == TIMELINE_VIEWS[0]:
-        fig = twin.landscape(tl, twin.twin_homes(state.meta().get("homes") or []), str(day), limit, synthetic)
-        if fig is None:
-            st.info("No voltage readings on this day, so there is no voltage landscape to draw. "
-                    "Choose 2D charts to see solar output.", icon=":material/info:")
-        else:
-            with st.container(key="card-chart-landscape"):
-                st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="chart_landscape")
-                st.caption("Time of day runs along one side and homes along the other, from the transformer to "
-                           "the far end. Height and colour show voltage. Drag to turn the view.")
+
+def _landscape_view(tl: pd.DataFrame, day, limit: float, synthetic: bool, phone: bool) -> None:
+    homes = twin.twin_homes(state.meta().get("homes") or [])
+    fig = twin.landscape(tl, homes, str(day), limit, synthetic, compact=phone)
+    if fig is None:
+        st.info("No voltage readings on this day, so there is no voltage landscape to draw. "
+                "Choose 2D charts to see solar output.", icon=":material/info:")
         return
+    with st.container(key="card-chart-landscape"):
+        st.plotly_chart(fig, width="stretch", config=charts.PHONE_CONFIG if phone else charts.PLOT_CONFIG,
+                        key="chart_landscape")
+        st.caption("Time of day runs along one side and homes along the other, from the transformer to "
+                   "the far end. Height and colour show voltage. Drag to turn the view; tap the surface "
+                   "to read a value.")
 
+
+def _chart_views(tl: pd.DataFrame, day, limit: float, synthetic: bool, phone: bool) -> None:
     tday = tl[tl["timestamp"].dt.date == day]
     order = _order(tday)
     windows = [w for w in state.cached_windows(tl) if w["start"].date() == day]
+    plot_config = charts.PHONE_CONFIG if phone else charts.PLOT_CONFIG
     with st.container(key="card-chart-voltage"):
         st.markdown("#### Grid voltage at each home")
-        st.plotly_chart(charts.voltage_chart(tday, order, limit, synthetic), width="stretch",
-                        config=charts.PLOT_CONFIG, key="chart_voltage")
+        st.plotly_chart(charts.voltage_chart(tday, order, limit, synthetic, compact=phone), width="stretch",
+                        config=plot_config, key="chart_voltage")
         st.caption("Voltage rises at midday as homes export solar power, most at the far end of the line "
-                   "(darker lines). A red x marks the moment an inverter switched off.")
+                   "(darker lines). A red x marks the moment an inverter switched off. Tap the chart to "
+                   "read every home's value at that time.")
     with st.container(key="card-chart-power"):
         st.markdown("#### Solar output at each home")
-        st.plotly_chart(charts.power_chart(tday, order, windows, synthetic), width="stretch",
-                        config=charts.PLOT_CONFIG, key="chart_power")
+        st.plotly_chart(charts.power_chart(tday, order, windows, synthetic, compact=phone), width="stretch",
+                        config=plot_config, key="chart_power")
         st.caption("Output drops to zero while an inverter is off. The red strip shows which home was off and "
                    "when; shaded time means at least one home was off. Gaps mean no data. " + config.TIMEZONE_NOTE)
+
+
+def page_timeline() -> None:
+    """The 3D street first, then the numbers, then one view: the 3D landscape or the 2D charts."""
+    state.mark_visited("Timeline")
+    tl = state.timeline()
+    if tl.empty:
+        st.info("No readings yet. Add data in Step 2.")
+        return
+    limit, synthetic, phone = state.upper(), state.is_synthetic(), device.is_phone()
+    with st.container(key="card-twin"):
+        twin.street_twin(height=TWIN_HEIGHT)
+    st.caption(f"Press Play to replay the day. Columns that break the red glass sheet are above the "
+               f"{limit:.1f} V legal limit. Tap or hover a house for details.")
+    _timeline_metrics(tl, limit)
+
+    days = sorted(tl["timestamp"].dt.date.unique())
+    view_col, day_col = st.columns([2, 1], vertical_alignment="bottom")
+    with view_col:
+        view = c.choice("View", list(TIMELINE_VIEWS), key="w_tl_view")
+    day = day_col.selectbox("Day", days, format_func=lambda d: d.strftime("%A %d %B %Y"),
+                            key=f"w_day_{state.rev()}", disabled=len(days) == 1)
+    if view == TIMELINE_VIEWS[0]:
+        _landscape_view(tl, day, limit, synthetic, phone)
+    else:
+        _chart_views(tl, day, limit, synthetic, phone)
 
 
 # ------------------------------------------------------------------ step 4: investigate
@@ -510,7 +520,7 @@ def page_investigate() -> None:
         ("Energy not produced", f"{t['kwh_lost']:.1f} kWh", "estimated", "amber"),
     ])
     with st.container(key="card-twin"):
-        twin.street_twin(res["findings"], height=600)
+        twin.street_twin(res["findings"], height=TWIN_HEIGHT)
     st.caption("Amber ring: inverter settings likely too strict. Red ring and OFF badge: the inverter is "
                "switched off at that moment. Press Play to replay the day.")
     groups = {cause: [f for f in res["findings"] if f["cause"] == cause] for cause in CAUSE_ORDER}

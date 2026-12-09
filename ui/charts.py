@@ -10,6 +10,10 @@ from ui.styles import AMBER, BORDER, GREY, GRID, HOME_RAMP, MUTED, RED, SURFACE,
 FONT = dict(family="Inter, Segoe UI, sans-serif", size=14, color=TEXT)
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 STATIC_CONFIG = {"displayModeBar": False, "staticPlot": False}
+PHONE_CONFIG = {"displayModeBar": False, "scrollZoom": False}  # no toolbar over a small chart
+# phones: short charts, legend under the plot, few time ticks, and no drag-to-zoom, so a finger on a
+# chart scrolls the page and a tap shows the values at that time
+PHONE_CHART = {"height": {"voltage": 300, "power": 340}, "nticks": 4}
 # Street diagram sizes. Phones fit six houses in about 330 px: smaller text, houses moved right
 # so "Transformer" clears the first one, and every other house's label one row lower.
 DIAGRAM_SIZES = {
@@ -32,7 +36,7 @@ def home_colours(order: list[str]) -> dict[str, str]:
     return {h: HOME_RAMP[min(i * n // len(order), n - 1)] for i, h in enumerate(order)}
 
 
-def _base_layout(fig: go.Figure, height: int, synthetic: bool) -> go.Figure:
+def _base_layout(fig: go.Figure, height: int, synthetic: bool, compact: bool = False) -> go.Figure:
     fig.update_layout(
         height=height, paper_bgcolor=SURFACE, plot_bgcolor=SURFACE, font=FONT,
         margin=dict(l=64, r=24, t=48, b=40), hovermode="x unified",
@@ -41,6 +45,11 @@ def _base_layout(fig: go.Figure, height: int, synthetic: bool) -> go.Figure:
     )
     fig.update_xaxes(showgrid=True, gridcolor=GRID, linecolor=BORDER, tickformat="%H:%M", zeroline=False)
     fig.update_yaxes(showgrid=True, gridcolor=GRID, linecolor=BORDER, zeroline=False)
+    if compact:
+        fig.update_layout(font_size=12, margin=dict(l=46, r=8, t=30, b=8), dragmode=False,
+                          legend=dict(yanchor="top", y=-0.16, font=dict(size=11)))
+        fig.update_xaxes(nticks=PHONE_CHART["nticks"], fixedrange=True)
+        fig.update_yaxes(fixedrange=True, title_font_size=11)
     if synthetic:
         fig.add_annotation(**SYNTHETIC_BADGE)
     return fig
@@ -123,7 +132,8 @@ def street_diagram(homes: list[dict], status: dict[str, tuple[str, str]] | None 
 
 
 # ------------------------------------------------------------------ timeline charts
-def voltage_chart(tl: pd.DataFrame, order: list[str], upper: float, synthetic: bool) -> go.Figure:
+def voltage_chart(tl: pd.DataFrame, order: list[str], upper: float, synthetic: bool,
+                  compact: bool = False) -> go.Figure:
     """Voltage per home, the upper limit as a dashed amber line, red x where inverters switched off."""
     colours = home_colours(order)
     fig = go.Figure()
@@ -138,22 +148,24 @@ def voltage_chart(tl: pd.DataFrame, order: list[str], upper: float, synthetic: b
     if not starts.empty:
         fig.add_trace(go.Scatter(
             x=starts["timestamp"], y=starts["voltage_v"], mode="markers", name="Switched off",
-            marker=dict(symbol="x-thin", size=16, color=RED, line=dict(width=3, color=RED)),
+            marker=dict(symbol="x-thin", size=12 if compact else 16, color=RED, line=dict(width=3, color=RED)),
             customdata=starts["home"],
             hovertemplate="%{customdata} switched off at %{y:.1f} V<extra></extra>"))
     fig.add_hline(y=upper, line=dict(color=AMBER, dash="dash", width=2),
                   annotation_text=f"Legal limit {upper:.1f} V", annotation_position="top left",
-                  annotation_font=dict(color="#8A5300", size=13))
-    _base_layout(fig, 440, synthetic)
+                  annotation_font=dict(color="#8A5300", size=11 if compact else 13))
+    _base_layout(fig, PHONE_CHART["height"]["voltage"] if compact else 440, synthetic, compact)
     fig.update_yaxes(title_text="Voltage (V)")
     return fig
 
 
-def power_chart(tl: pd.DataFrame, order: list[str], windows: list[dict], synthetic: bool) -> go.Figure:
+def power_chart(tl: pd.DataFrame, order: list[str], windows: list[dict], synthetic: bool,
+                compact: bool = False) -> go.Figure:
     """Solar output per home, shaded while any home was switched off, with a per-home strip
     underneath showing exactly who was off and when."""
     colours = home_colours(order)
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.74, 0.26], vertical_spacing=0.06)
+    strip = 0.34 if compact else 0.26  # the per-home strip needs a little more of a short phone chart
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[1 - strip, strip], vertical_spacing=0.06)
     for h in order:
         g = tl[tl["home"] == h]
         if g.empty:
@@ -164,10 +176,11 @@ def power_chart(tl: pd.DataFrame, order: list[str], windows: list[dict], synthet
     for w in windows:
         fig.add_vrect(x0=w["start"], x1=w["end"], fillcolor=RED, opacity=0.07, line_width=0, row=1, col=1)
     _add_off_strip(fig, tl, order)
-    _base_layout(fig, 480, synthetic)
+    _base_layout(fig, PHONE_CHART["height"]["power"] if compact else 480, synthetic, compact)
     fig.update_yaxes(title_text="Solar output (kW)", row=1, col=1)
     fig.update_yaxes(title_text="Off", row=2, col=1, showgrid=False, categoryorder="array",
-                     categoryarray=list(reversed(order)), tickfont=dict(size=12))
+                     categoryarray=list(reversed(order)), tickmode="array", tickvals=order,
+                     tickfont=dict(size=9 if compact else 12))  # every home labelled, also when crowded
     return fig
 
 

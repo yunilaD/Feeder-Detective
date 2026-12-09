@@ -252,3 +252,69 @@ def test_uploader_takes_phone_gallery_images_and_csv():
     from ui import pages
 
     assert {"png", "jpg", "jpeg", "csv"} <= set(pages.UPLOAD_TYPES)
+
+
+# ------------------------------------------------------------------ step 3: timeline
+def _figures(at: AppTest) -> list[tuple[dict, dict]]:
+    import json
+
+    return [(json.loads(p.proto.spec), json.loads(p.proto.config or "{}")) for p in at.get("plotly_chart")]
+
+
+def _flat(node) -> list:
+    out = []
+    for child in getattr(node, "children", {}).values():
+        out.append(child)
+        out += _flat(child)
+    return out
+
+
+def test_timeline_opens_with_the_3d_street(phone):
+    _goto(phone, "Timeline")
+    _ok(phone)
+    kinds = [getattr(e, "type", "") for e in _flat(phone.main)]
+    metrics = next(i for i, e in enumerate(_flat(phone.main))
+                   if getattr(e, "type", "") == "markdown" and "fd-metrics" in str(e.value))
+    assert kinds.index("iframe") < metrics, "the twin comes before the metric cards"
+
+
+def test_timeline_views_are_3d_landscape_and_2d_charts(phone):
+    from ui import pages
+
+    assert pages.TIMELINE_VIEWS == ("3D landscape", "2D charts")
+    _goto(phone, "Timeline")
+    assert phone.segmented_control(key="w_tl_view").value == "3D landscape"
+
+
+def test_phone_timeline_uses_the_compact_landscape(phone):
+    _goto(phone, "Timeline")
+    _ok(phone)
+    (fig, config), = _figures(phone)
+    assert fig["layout"]["height"] == 430
+    assert config.get("displayModeBar") is False
+
+
+def test_phone_timeline_charts_are_compact_and_touch_friendly(phone):
+    _goto(phone, "Timeline")
+    phone.segmented_control(key="w_tl_view").set_value("2D charts").run()
+    _ok(phone)
+    figures = _figures(phone)
+    assert len(figures) == 2
+    for fig, config in figures:
+        layout = fig["layout"]
+        assert layout["height"] <= 340
+        assert layout["legend"]["orientation"] == "h" and layout["legend"]["y"] < 0, "legend under the chart"
+        assert layout["hovermode"] == "x unified"
+        assert layout["margin"]["l"] <= 50 and layout["margin"]["r"] <= 12
+        assert layout["xaxis"]["nticks"] <= 5
+        assert layout["dragmode"] is False, "a finger on the chart scrolls the page"
+        assert config.get("displayModeBar") is False
+
+
+def test_desktop_timeline_charts_keep_their_size(desktop):
+    _goto(desktop, "Timeline")
+    desktop.segmented_control(key="w_tl_view").set_value("2D charts").run()
+    _ok(desktop)
+    (voltage, _), (power, _) = _figures(desktop)
+    assert voltage["layout"]["height"] == 440 and power["layout"]["height"] == 480
+    assert voltage["layout"]["legend"]["y"] > 1
