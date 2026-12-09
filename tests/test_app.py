@@ -143,10 +143,42 @@ def test_withdrawn_consent_leaves_the_home_out_of_the_investigation(demo):
     _ok(at)
     res = at.session_state["result"]
     assert all(t["home"] != "H3" for t in res["trips"])
-    assert {f["home"]: f["cause"] for f in res["findings"]}.get("H3") != "inverter_settings"
+    assert all(f["home"] != "H3" for f in res["findings"]), "no finding, note or download row for H3"
     for step in ("Street", "Timeline", "Reports"):
         _goto(at, step)
         _ok(at)
+
+
+def test_a_home_with_no_consent_recorded_is_left_out_everywhere(demo):
+    """Privacy by default: an older street file without a consent field does not share that home."""
+    at = demo
+    street = at.session_state["street"]
+    homes = [{k: v for k, v in h.items() if k != "consent"} if h["code"] == "H3" else h
+             for h in street["meta"]["homes"]]
+    # as state.set_street does when a street file is loaded: new street, new widget revision
+    at.session_state["street"] = {**street, "meta": {**street["meta"], "homes": homes}}
+    at.session_state["street_rev"] = at.session_state["street_rev"] + 1
+    at.run()
+    _ok(at)
+    assert any("H3" in i.value and "left out" in i.value for i in at.info), "Step 1 says H3 is left out"
+    _goto(at, "Upload")
+    _ok(at)
+    assert at.checkbox(key=f"w_consent_{at.session_state['street_rev']}_H3").value is False
+    _goto(at, "Investigate")
+    at.button(key="ai-run").click().run()
+    _ok(at)
+    tl = at.session_state["tl_cache"][1]
+    assert "H3" not in set(tl["home"]), "timeline and its CSV download"
+    res = at.session_state["result"]
+    assert all(t["home"] != "H3" for t in res["trips"])
+    assert all(f["home"] != "H3" for f in res["findings"]), "findings and their CSV download"
+
+
+def test_demo_street_records_consent_for_every_home():
+    import json
+    from feeder import config
+    meta = json.loads((config.SAMPLE_DIR / "street.json").read_text(encoding="utf-8"))
+    assert meta["homes"] and all(h.get("consent") is True for h in meta["homes"])
 
 
 def test_visiting_the_street_step_keeps_homes_and_results(demo):

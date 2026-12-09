@@ -425,7 +425,7 @@ def _run(tl: pd.DataFrame) -> None:
         if not config.MOCK:
             write("Gemini is planning the investigation...")
         try:
-            res = run_investigation(tl, state.meta(), state.alarms(), state.upper(), on_tool_call=on_call)
+            res = run_investigation(tl, state.included_meta(), state.alarms(), state.upper(), on_tool_call=on_call)
         except Exception as exc:  # noqa: BLE001
             state.remember_error("investigation", exc)
             box.update(label="The investigation could not finish", state="error")

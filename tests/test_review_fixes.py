@@ -7,7 +7,7 @@ from ui import pages, state, uploads
 HOMES = [
     {"code": "H1", "position": 1, "capacity_kw": 5.0, "consent": True},
     {"code": "H2", "position": 2, "capacity_kw": 4.0, "consent": False},
-    {"code": "H3", "position": 3, "capacity_kw": 5.0},  # consent not recorded in street.json
+    {"code": "H3", "position": 3, "capacity_kw": 5.0},  # consent not recorded: left out (privacy by default)
 ]
 EDITOR_COLS = ["code", "position", "capacity_kw", "consent"]
 
@@ -21,13 +21,13 @@ def _editor(rows: list[list]) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ consent
-def test_only_included_drops_withdrawn_and_removed_homes():
+def test_only_included_drops_withdrawn_unrecorded_and_removed_homes():
     out = state.only_included(_rows("H1", "H2", "H3", "H9"), HOMES)
-    assert sorted(out["home"]) == ["H1", "H3"]
+    assert sorted(out["home"]) == ["H1"]
 
 
 def test_only_included_returns_the_same_frame_when_nothing_is_dropped():
-    df = _rows("H1", "H3")
+    df = _rows("H1", "H1")
     assert state.only_included(df, HOMES) is df
 
 

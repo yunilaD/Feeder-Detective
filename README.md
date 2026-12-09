@@ -165,7 +165,7 @@ Real household data lives only in `data/real/<street>/` (ignored by git), using 
 
 ## Responsible AI
 
-- Consent per home; codes instead of names. Unticking a home's consent leaves its data out of the timeline, the investigation and the downloads.
+- Consent per home; codes instead of names. Privacy by default: a home counts only when its consent is ticked, and a home with no consent recorded counts as not consented. A home without consent is left out of the timeline, the 3D street, the investigation, the notes and the downloads.
 - Never recommends changing inverter settings. Under PUCSL guidelines, settings may only be changed with the distributor's written permission.
 - Causes are always **likely**; the distributor confirms on site.
 - Values read off charts are flagged as estimates; findings separate **Observed** from **Estimated**.

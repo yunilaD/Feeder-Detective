@@ -10,13 +10,13 @@ HOMES = [
     {"code": "H2", "position": 2, "capacity_kw": 4.0, "consent": True},
     {"code": "H1", "position": 1, "capacity_kw": 5.0, "consent": True},
     {"code": "H3", "position": 3, "capacity_kw": 5.0, "consent": False},
-    {"code": "H4", "position": 4, "capacity_kw": None},  # consent not recorded: kept, as on the timeline
+    {"code": "H4", "position": 4, "capacity_kw": None},  # consent not recorded: left out (privacy by default)
 ]
 
 
 def test_twin_homes_use_codes_in_street_order_and_respect_consent():
     out = twin.twin_homes(HOMES)
-    assert [h["home_id"] for h in out] == ["H1", "H2", "H4"]
+    assert [h["home_id"] for h in out] == ["H1", "H2"]
     assert out[0] == {"home_id": "H1", "position": 1, "capacity_kw": 5.0}
 
 

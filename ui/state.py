@@ -103,9 +103,10 @@ def safe_callback(where: str) -> Callable[[Callable[..., None]], Callable[..., N
 
 # ------------------------------------------------------------------ consent
 def included_codes(home_list: list[dict]) -> set[str]:
-    """Homes whose data may be used: listed on the street, with consent not withdrawn.
-    A home with no consent recorded (older street.json files) is kept, as before."""
-    return {h.get("code") for h in home_list if h.get("consent") is None or bool(h.get("consent"))}
+    """Homes whose data may be used: listed on the street, with consent ticked.
+    Privacy by default: a home with no consent recorded (older street.json files) is left out,
+    matching the unticked box the screens show for it."""
+    return {h.get("code") for h in home_list if bool(h.get("consent"))}
 
 
 def only_included(df: pd.DataFrame, home_list: list[dict]) -> pd.DataFrame:
@@ -115,6 +116,18 @@ def only_included(df: pd.DataFrame, home_list: list[dict]) -> pd.DataFrame:
         return df
     keep = df["home"].isin(included_codes(home_list))
     return df if keep.all() else df[keep].reset_index(drop=True)
+
+
+def included_meta() -> dict:
+    """The street as the analysis sees it: only homes whose data may be used, so a home without
+    consent gets no finding, note or download row. The same dict when every home is included,
+    so cached results and Gemini cache keys stay the same."""
+    m = meta()
+    home_list = m.get("homes") or []
+    keep = included_codes(home_list)
+    if all(h.get("code") in keep for h in home_list):
+        return m
+    return {**m, "homes": [h for h in home_list if h.get("code") in keep]}
 
 
 def left_out_homes() -> list[str]:
@@ -186,7 +199,7 @@ def cached_overview(tl: pd.DataFrame, homes_json: str, limit: float) -> dict:
 
 
 def overview() -> dict:
-    homes_json = json.dumps(meta().get("homes") or [], sort_keys=True, default=str)
+    homes_json = json.dumps(included_meta().get("homes") or [], sort_keys=True, default=str)
     return cached_overview(timeline(), homes_json, upper())
 
 
