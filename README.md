@@ -96,7 +96,7 @@ flowchart LR
 ## Quick start (Windows)
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env          # then paste your GOOGLE_API_KEY (optional - offline mode works without it)
@@ -105,7 +105,9 @@ python -m pytest -q
 streamlit run app.py
 ```
 
-macOS / Linux: `python3.12 -m venv .venv && source .venv/bin/activate`, then the same commands (`cp` instead of `copy`). Python 3.14 also works.
+macOS / Linux: `python3.14 -m venv .venv && source .venv/bin/activate`, then the same commands (`cp` instead of `copy`).
+
+Tested on Python 3.14 (Windows 11): a fresh clone installs `requirements.txt` and passes the test suite.
 
 The app opens at http://localhost:8501. Click **Try the demo street (synthetic data)** and follow the steps. To try it on a phone, open the **Network URL** that Streamlit prints, on the same Wi-Fi. Open the page once before recording a demo: the first visit after starting the server loads the Python libraries.
 
@@ -179,4 +181,4 @@ MIT, see [LICENSE](LICENSE). The bundled three.js keeps its own MIT licence in [
 
 ## Tech
 
-Python 3.12 · Streamlit · pandas · Plotly · three.js (bundled) · Gemini API (google-genai) · Google Agent Development Kit · pytest · Playwright · built in Google Antigravity.
+Python 3.14 · Streamlit · pandas · Plotly · three.js (bundled) · Gemini API (google-genai) · Google Agent Development Kit · pytest · Playwright · built in Google Antigravity.
