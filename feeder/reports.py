@@ -103,7 +103,7 @@ def distributor_report(result: dict, meta: dict) -> str:
         "**To:** Electricity distributor, area engineer  ",
         f"**Subject:** Request for a supply voltage check on {street} (data from {meta.get('date')})  ",
         f"**Homes affected:** {', '.join(affected) if affected else 'none'}  ",
-        f"**Report generated:** {date.today().isoformat()} by Feeder Detective ({result['engine']})",
+        f"**Report generated:** {date.today().isoformat()} by Feeder Detective. Engine: {result['engine']}.",
         "",
     ]
     if meta.get("synthetic"):
