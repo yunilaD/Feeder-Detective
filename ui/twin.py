@@ -44,15 +44,20 @@ def _has_voltage(tl: pd.DataFrame, homes: list[dict], day: str) -> bool:
     return bool(on_day["voltage_v"].notna().any())
 
 
-def landscape(tl: pd.DataFrame, homes: list[dict], day: str, limit: float, synthetic: bool) -> go.Figure | None:
+def landscape(tl: pd.DataFrame, homes: list[dict], day: str, limit: float, synthetic: bool,
+              compact: bool = False) -> go.Figure | None:
     """The 3D voltage landscape for one day, with the app's font and the synthetic badge.
+    compact is street3d's phone layout (shorter, no axis titles, its own camera).
     None when none of the homes has a voltage reading that day (power-only exports), as
     street3d cannot draw a surface without any voltage."""
     if not _has_voltage(tl, homes, day):
         return None
-    fig = voltage_landscape_figure(tl, homes, day=day, limit_v=limit)
-    # a slightly wider, lower camera than street3d's default keeps every axis title inside the frame
-    fig.update_layout(font=FONT, scene_camera=LANDSCAPE_CAMERA)
+    fig = voltage_landscape_figure(tl, homes, day=day, limit_v=limit, compact=compact)
+    if compact:
+        fig.update_layout(font_family=FONT["family"], font_color=FONT["color"])
+    else:
+        # a slightly wider, lower camera than street3d's default keeps every axis title inside the frame
+        fig.update_layout(font=FONT, scene_camera=LANDSCAPE_CAMERA)
     if synthetic:
         fig.add_annotation(**SYNTHETIC_BADGE)
     return fig

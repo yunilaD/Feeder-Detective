@@ -162,7 +162,7 @@ def render_street_3d(
     findings: Optional[list] = None,
     limit_v: float = DEFAULT_LIMIT_V,
     synthetic: bool = False,
-    height: int = 640,
+    height: int = 580,
     autoplay: bool = True,
 ) -> None:
     """Show the interactive 3D street inside a Streamlit page."""
@@ -183,7 +183,8 @@ def voltage_landscape_figure(
     homes: Union[dict, Iterable[dict], None] = None,
     day: Optional[str] = None,
     limit_v: float = DEFAULT_LIMIT_V,
-    height: int = 560,
+    height: Optional[int] = None,
+    compact: bool = False,
 ):
     """A 3D surface: x = time of day, y = home position along the street, z = voltage.
     A translucent red plane marks the legal limit; peaks that break through it are overvoltage."""
@@ -237,17 +238,25 @@ def voltage_landscape_figure(
     )
     step = max(1, len(xs) // 8)
     fig = go.Figure([surf, plane])
+    if compact:
+        title = f"Voltage landscape {day}<br><sup>Peaks above the red sheet break the {limit_v} V limit</sup>"
+    else:
+        title = f"Voltage landscape, {day}: peaks above the red sheet break the {limit_v} V legal limit"
     fig.update_layout(
-        title=dict(text=f"Voltage landscape, {day}: peaks above the red sheet break the {limit_v} V legal limit", x=0.01, font=dict(size=15)),
-        height=height,
-        margin=dict(l=0, r=0, t=40, b=0),
+        title=dict(text=title, x=0.01, font=dict(size=13 if compact else 15)),
+        height=height or (430 if compact else 560),
+        margin=dict(l=0, r=0, t=54 if compact else 40, b=0),
+        font=dict(size=11 if compact else 12),
         paper_bgcolor="white",
         scene=dict(
             xaxis=dict(title="Time of day", tickvals=xs[::step], ticktext=times[::step], backgroundcolor="#F7F6F2"),
             yaxis=dict(title="Home (1 = near transformer)", tickvals=list(range(1, len(order) + 1)), ticktext=order, backgroundcolor="#F7F6F2"),
             zaxis=dict(title="Volts", range=[zmin, zmax], backgroundcolor="#F7F6F2"),
-            camera=dict(eye=dict(x=-1.5, y=-1.4, z=0.8)),
-            aspectratio=dict(x=1.6, y=1.0, z=0.6),
+            camera=dict(eye=dict(x=-1.15, y=-1.1, z=0.75) if compact else dict(x=-1.5, y=-1.4, z=0.8)),
+            aspectratio=dict(x=1.2, y=1.0, z=0.7) if compact else dict(x=1.6, y=1.0, z=0.6),
         ),
     )
+    if compact:
+        fig.update_traces(selector=dict(name="Voltage"), colorbar=dict(title="V", thickness=8, len=0.5, x=0.98))
+        fig.update_scenes(xaxis_title="", yaxis_title="", zaxis_title="")
     return fig

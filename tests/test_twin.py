@@ -60,6 +60,17 @@ def test_landscape_for_real_data_has_no_synthetic_badge(demo_street):
     assert not any(a.text == "Synthetic demo data" for a in fig.layout.annotations)
 
 
+def test_compact_landscape_keeps_the_phone_camera_and_height(demo_street):
+    tl = demo_street["tl"]
+    day = str(tl["timestamp"].dt.date.min())
+    homes = twin.twin_homes(demo_street["meta"]["homes"])
+    wide = twin.landscape(tl, homes, day, 243.8, synthetic=True)
+    phone = twin.landscape(tl, homes, day, 243.8, synthetic=True, compact=True)
+    assert phone.layout.height == 430
+    assert phone.layout.scene.camera.eye.x != wide.layout.scene.camera.eye.x
+    assert any(a.text == "Synthetic demo data" for a in phone.layout.annotations)
+
+
 def test_landscape_is_none_when_the_day_has_no_voltage(demo_street):
     tl = demo_street["tl"].assign(voltage_v=float("nan"))  # e.g. CSV exports with power only
     day = str(tl["timestamp"].dt.date.min())

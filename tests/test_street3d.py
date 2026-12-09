@@ -61,3 +61,16 @@ def test_landscape_has_surface_and_limit_plane():
     tl, street = _sample()
     fig = voltage_landscape_figure(tl, street["homes"], day="2026-10-12")
     assert len(fig.data) == 2 and fig.data[1].name == "Legal limit"
+
+
+def test_compact_landscape_for_phones():
+    tl, street = _sample()
+    fig = voltage_landscape_figure(tl, street["homes"], day="2026-10-12", compact=True)
+    assert fig.layout.height == 430
+
+
+def test_scene_has_mobile_layout_and_touch_controls():
+    tl, street = _sample()
+    html = scene_html(build_payload(tl, street["homes"]))
+    for marker in ['name="viewport"', "body.compact", "pointercancel", "id=\"zin\"", "touch-action: pan-y"]:
+        assert marker in html
