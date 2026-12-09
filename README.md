@@ -19,11 +19,26 @@ The app is a guided 5-step flow. A stepper at the top shows the current step and
 
 1. **Street**: an editable table of homes (code, position from the transformer, system size, consent) next to a **street diagram**: transformer, power line and one house per home, placed by position.
 2. **Upload**: one card per home with consent, drag-and-drop for screenshots (PNG, JPG) or CSV exports, and the date of the data. **Read all with Gemini** reads every file with a progress bar. Each result shows readings and alarms found, whether values were read from text or estimated from a chart, a confidence label, and whether the answer came live, from the cache or from offline mode. Every extraction can be checked and corrected before it is added. A bad file gets a friendly message and never stops the others.
-3. **Timeline**: four headline numbers (homes analysed, switch-offs, minutes above the legal limit, highest voltage), a voltage chart with the 243.8 V limit and a red mark at every switch-off, and a solar output chart with a strip showing which home was off and when.
-4. **Investigate**: one button runs the AI investigation. A live status box lists every tool the agent calls. Results: a summary banner, the street diagram coloured by likely cause, finding cards that separate **OBSERVED** facts from **ESTIMATED** conclusions with "who can fix it", the full tool trace, a cross-check against a rule-based engine, and a table of every switch-off.
+3. **Timeline**: four headline numbers (homes analysed, switch-offs, minutes above the legal limit, highest voltage), then the **3D street digital twin** that replays the day. Below it, a switch between a **3D voltage landscape** and the 2D charts: a voltage chart with the 243.8 V limit and a red mark at every switch-off, and a solar output chart with a strip showing which home was off and when.
+4. **Investigate**: one button runs the AI investigation. A live status box lists every tool the agent calls. Results: a summary banner, the 3D street twin with each likely cause marked, finding cards that separate **OBSERVED** facts from **ESTIMATED** conclusions with "who can fix it", the full tool trace, a cross-check against a rule-based engine, and a table of every switch-off.
 5. **Reports**: a note for each homeowner in English, Sinhala and Tamil, a document-style evidence report for the distributor (subject, summary, observed evidence, estimated conclusions, requested action, consent footer), and downloads: report (Markdown), findings (CSV), street timeline (CSV).
 
 The header always shows **Gemini connected** or **Offline mode**, and **Synthetic demo data** or **Real data**.
+
+## 3D street digital twin
+
+The street, rebuilt in 3D from the shared timeline. Houses with solar panels sit along the power line from the transformer. Next to each house, a voltage column rises and changes colour with that home's voltage. A red glass sheet marks the 243.8 V legal limit, so any column that breaks through it is over the limit.
+
+- **Replay the day**: press Play. The sun crosses the sky, panels glow with output, power flows back along the cable towards the transformer, and an inverter that switches off turns its ring red and shows an OFF badge.
+- **After the investigation** (Step 4), a home whose inverter settings are likely too strict gets an amber ring.
+- **Hover** a house for its voltage, output and status. Camera presets: Overview, Street view, Top. Drag to turn, scroll to zoom.
+- **Voltage landscape** (Step 3): a 3D surface of time of day against home position and voltage, with the legal limit as a plane. The midday peak at the far end of the line shows where the street voltage breaks the limit.
+
+Only homes with consent are drawn, the limit follows the value in Settings, and synthetic data carries a "Synthetic demo data" badge. It works offline: three.js (MIT licence) is bundled in `street3d/`, and the scene reuses the timeline already built for the session.
+
+| | |
+|---|---|
+| ![3D street digital twin, street view](docs/screenshots/3d-twin.png) | ![3D voltage landscape](docs/screenshots/3d-landscape.png) |
 
 ## Screenshots
 
@@ -96,6 +111,8 @@ Other scripts: `python scripts/run_cli.py` runs the investigation in the termina
 | `ui/state.py` | Session state, cached computations, what to clear when inputs change | C |
 | `ui/uploads.py` | Keeps uploaded files, reads them one by one, adds reviewed data | C |
 | `ui/styles.py` | Colours and the one small stylesheet | C |
+| `ui/twin.py` | Connects the app's homes, findings and limit to the 3D views | C |
+| `street3d/` | 3D street digital twin (three.js scene) and Plotly voltage landscape | C |
 | `.streamlit/config.toml` | Theme, 10 MB upload limit, tracebacks hidden from viewers | C |
 | `feeder/reader.py` | Gemini reads screenshots; CSV parser | B |
 | `feeder/agent.py` | ADK agent with 6 tools, cached, falls back to rules | B |
@@ -125,4 +142,4 @@ Real household data lives only in `data/real/<street>/` (ignored by git), using 
 
 ## Tech
 
-Python 3.12 · Streamlit · pandas · Plotly · Gemini API (google-genai) · Google Agent Development Kit · pytest · built in Google Antigravity.
+Python 3.12 · Streamlit · pandas · Plotly · three.js (bundled) · Gemini API (google-genai) · Google Agent Development Kit · pytest · built in Google Antigravity.
