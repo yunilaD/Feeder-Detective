@@ -117,9 +117,15 @@ def _detect_trips(g: pd.DataFrame, capacity_kw: float | None) -> pd.Series:
 
 
 def merge_readings(existing: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
-    """Add new readings for a home, replacing any existing rows with the same home+timestamp."""
+    """Add new readings. For the same home+timestamp, values in `new` win, but a value missing
+    in `new` keeps the existing one, so a power-only screenshot never erases CSV voltages."""
     new = normalise_readings(new)
     if existing is None or existing.empty:
         return new
-    both = pd.concat([existing, new], ignore_index=True)
-    return both.drop_duplicates(subset=["home", "timestamp"], keep="last").reset_index(drop=True)
+    if new.empty:
+        return existing.copy()
+    key = ["home", "timestamp"]
+    old = normalise_readings(existing).drop_duplicates(subset=key, keep="last").set_index(key)
+    upd = new.drop_duplicates(subset=key, keep="last").set_index(key)
+    merged = upd.combine_first(old).reset_index()
+    return merged[READING_COLS].sort_values(key).reset_index(drop=True)

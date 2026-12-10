@@ -19,6 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 DATE = "2026-10-12"
+DEMO_APP_NAME = "Demo inverter app (synthetic)"  # made up: no real brand on demo screenshots
 
 # code, position from transformer, PV size kW, voltage rise at full export (V), trip setting (V)
 HOMES = [
@@ -122,7 +123,7 @@ def render_demo_screenshots(street_dir: Path | str, home: str = "H3") -> list[Pa
     ax.set_facecolor("#0f1b2d")
     ax.fill_between(df["timestamp"], df["power_kw"], color="#34c38f", alpha=0.35)
     ax.plot(df["timestamp"], df["power_kw"], color="#34c38f", lw=2)
-    ax.set_title(f"SolarView  |  Daily Power  |  {DATE}", color="white", fontsize=11)
+    ax.set_title(f"{DEMO_APP_NAME}  |  Daily Power  |  {DATE}", color="white", fontsize=11)
     ax.set_ylabel("Power (kW)", color="white")
     ax.tick_params(colors="white")
     ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%H:%M"))
@@ -138,7 +139,7 @@ def render_demo_screenshots(street_dir: Path | str, home: str = "H3") -> list[Pa
     fig, ax = plt.subplots(figsize=(6, 4), dpi=130)
     fig.patch.set_facecolor("white")
     ax.axis("off")
-    ax.text(0.02, 0.95, f"SolarView  |  Alarm list  |  {DATE}", fontsize=12, weight="bold", va="top")
+    ax.text(0.02, 0.95, f"{DEMO_APP_NAME}  |  Alarm list  |  {DATE}", fontsize=10, weight="bold", va="top")
     ax.text(0.02, 0.86, "SYNTHETIC DEMO", fontsize=8, color="#b06000", va="top")
     y = 0.76
     for _, r in al.iterrows():

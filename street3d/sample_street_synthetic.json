@@ -1,0 +1,55 @@
+{
+  "homes": [
+    {
+      "home_id": "H1",
+      "position": 1,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "home_id": "H2",
+      "position": 2,
+      "capacity_kw": 3.0,
+      "consent": true
+    },
+    {
+      "home_id": "H3",
+      "position": 3,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "home_id": "H4",
+      "position": 4,
+      "capacity_kw": 4.0,
+      "consent": true
+    },
+    {
+      "home_id": "H5",
+      "position": 5,
+      "capacity_kw": 5.0,
+      "consent": true
+    },
+    {
+      "home_id": "H6",
+      "position": 6,
+      "capacity_kw": 6.0,
+      "consent": true
+    }
+  ],
+  "findings": [
+    {
+      "homes": [
+        "H5",
+        "H6"
+      ],
+      "likely_cause": "street_overvoltage"
+    },
+    {
+      "homes": [
+        "H3"
+      ],
+      "likely_cause": "settings_suspect"
+    }
+  ]
+}

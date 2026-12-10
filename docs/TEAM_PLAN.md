@@ -14,7 +14,7 @@ Rule: **the app must always run.** Pull before you start, run `python -m pytest 
 ## Sunday 6 Dec (tonight)
 - [ ] A: claim Gemini credits + screenshot (date visible) -> `proof/`; share key privately with B
 - [ ] A: Antigravity screenshot (agent panel + code visible) -> `proof/`
-- [ ] Everyone: clone, set up `.venv` with Python 3.12, run tests and the app in mock mode
+- [ ] Everyone: clone, set up `.venv` with Python 3.14, run tests and the app in mock mode
 - [ ] B: put key in `.env`, run `python scripts/warm_cache.py`, check the cross-check says OK for all homes
 - [ ] D: send the consent message (EN/SI/TA) to solar owners on one street
 

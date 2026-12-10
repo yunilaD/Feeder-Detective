@@ -72,6 +72,32 @@ def read_screenshot(image_bytes: bytes, mime_type: str = "image/png") -> tuple[d
     return data, source
 
 
+_UNCLEAR_WORDS = ("unclear", "cropped", "uncertain", "unreadable", "blurry", "cut off", "not visible")
+_CONFIDENCE_LEVELS = ("low", "medium", "high")
+
+
+def extraction_summary(data: dict) -> dict:
+    """Summarise one screenshot extraction for review: counts, how values were read, and a
+    simple confidence label (high = printed values, medium = read off a chart, low = nothing
+    usable). Notes that flag unclear or cropped parts lower the label one step."""
+    readings = data.get("readings") or []
+    alarms = data.get("alarms") or []
+    from_chart = any(bool(r.get("estimated")) for r in readings)
+    if not readings and not alarms:
+        level = 0
+    else:
+        level = 1 if from_chart else 2
+        notes = (data.get("notes") or "").lower()
+        if any(w in notes for w in _UNCLEAR_WORDS):
+            level = max(level - 1, 0)
+    return {
+        "readings": len(readings),
+        "alarms": len(alarms),
+        "method": "read from chart (estimated)" if from_chart else "read from text",
+        "confidence": _CONFIDENCE_LEVELS[level],
+    }
+
+
 def screenshot_to_frames(data: dict, home: str, date: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Convert reader output into readings + alarms tables for one home."""
     day = data.get("date") or date
